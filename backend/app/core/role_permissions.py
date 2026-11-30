@@ -1,3 +1,4 @@
+
 from app.core.roles import RoleCode
 from app.core.permissions import PermissionCode
 
@@ -8,7 +9,10 @@ def permission_values(*permissions):
 
 
 # Super Admin: complete system access
-SUPER_ADMIN_PERMISSIONS = {permission.value for permission in PermissionCode}
+SUPER_ADMIN_PERMISSIONS = (
+    {permission.value for permission in PermissionCode}
+    - {PermissionCode.ATTENDANCE_MANAGE.value}
+)
 
 
 # Admin: operational management, without privileged system controls
@@ -25,6 +29,7 @@ ADMIN_PERMISSIONS = permission_values(
     PermissionCode.FACULTY_CREATE,
     PermissionCode.FACULTY_UPDATE,
     PermissionCode.FACULTY_DELETE,
+    PermissionCode.FACULTY_ASSIGNMENTS_MANAGE,
     PermissionCode.ATTENDANCE_VIEW,
     PermissionCode.ATTENDANCE_MANAGE,
     PermissionCode.STUDENT_TRACKER_VIEW,
@@ -50,6 +55,9 @@ ADMIN_PERMISSIONS = permission_values(
     PermissionCode.MANUALS_VIEW,
     PermissionCode.MANUALS_MANAGE,
     PermissionCode.PROJECTS_VIEW,
+    PermissionCode.PROJECTS_CREATE,
+    PermissionCode.PROJECTS_SUBMIT,
+    PermissionCode.PROJECTS_REVIEW,
     PermissionCode.PROJECTS_MANAGE,
     PermissionCode.PLACEMENTS_VIEW,
     PermissionCode.PLACEMENTS_MANAGE,
@@ -61,6 +69,16 @@ ADMIN_PERMISSIONS = permission_values(
     PermissionCode.PROMPT_LOGS_MANAGE,
     PermissionCode.BACKUPS_VIEW,
     PermissionCode.AUDIT_LOGS_VIEW,
+    PermissionCode.COURSES_VIEW,
+    PermissionCode.ACADEMIC_YEARS_VIEW,
+    PermissionCode.BATCHES_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_MANAGE,
+    PermissionCode.SPOKEN_ENGLISH_VIEW,
+    PermissionCode.SPOKEN_ENGLISH_MANAGE,
+    PermissionCode.ISSUES_VIEW,
+    PermissionCode.ISSUES_RESPOND,
+    PermissionCode.COMMUNICATION_VIEW,
 )
 
 
@@ -81,10 +99,14 @@ COLLEGE_FACULTY_PERMISSIONS = permission_values(
     PermissionCode.VISITS_VIEW,
     PermissionCode.DAILY_REPORTS_VIEW,
     PermissionCode.MANUALS_VIEW,
-    PermissionCode.PROJECTS_VIEW,
     PermissionCode.PLACEMENTS_VIEW,
     PermissionCode.REPORTS_VIEW,
+    PermissionCode.SPOKEN_ENGLISH_VIEW,
     PermissionCode.NOTIFICATIONS_VIEW,
+    PermissionCode.PROJECTS_VIEW,
+    PermissionCode.SUGGESTIONS_SUBMIT,
+    PermissionCode.SUGGESTIONS_VIEW,
+   
 )
 
 
@@ -115,12 +137,22 @@ FACULTY_PERMISSIONS = permission_values(
     PermissionCode.DAILY_REPORTS_VIEW,
     PermissionCode.DAILY_REPORTS_MANAGE,
     PermissionCode.MANUALS_VIEW,
+    PermissionCode.MANUALS_MANAGE,
     PermissionCode.PROJECTS_VIEW,
-    PermissionCode.PROJECTS_MANAGE,
+    PermissionCode.PROJECTS_REVIEW,
     PermissionCode.PLACEMENTS_VIEW,
     PermissionCode.REPORTS_VIEW,
     PermissionCode.NOTIFICATIONS_VIEW,
     PermissionCode.PROMPT_LOGS_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_MANAGE,
+    PermissionCode.SPOKEN_ENGLISH_VIEW,
+    PermissionCode.SPOKEN_ENGLISH_MANAGE,
+    PermissionCode.ISSUES_VIEW,
+    PermissionCode.ISSUES_RESPOND,
+    PermissionCode.COMMUNICATION_VIEW,
+    PermissionCode.COMMUNICATION_SEND,
+    PermissionCode.SUGGESTIONS_VIEW,
 )
 
 
@@ -141,11 +173,22 @@ STUDENT_PERMISSIONS = permission_values(
     PermissionCode.VISITS_VIEW,
     PermissionCode.MANUALS_VIEW,
     PermissionCode.PROJECTS_VIEW,
-    PermissionCode.PROJECTS_MANAGE,
+    PermissionCode.PROJECTS_CREATE,
+    PermissionCode.PROJECTS_SUBMIT,
     PermissionCode.PLACEMENTS_VIEW,
     PermissionCode.PLACEMENTS_MANAGE,
     PermissionCode.REPORTS_VIEW,
     PermissionCode.NOTIFICATIONS_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_VIEW,
+    PermissionCode.WORK_SUBMISSIONS_SUBMIT,
+    PermissionCode.SPOKEN_ENGLISH_VIEW,
+    PermissionCode.SPOKEN_ENGLISH_SUBMIT,
+    PermissionCode.ISSUES_VIEW,
+    PermissionCode.ISSUES_CREATE,
+    PermissionCode.ISSUES_RESPOND,
+    PermissionCode.COMMUNICATION_VIEW,
+    PermissionCode.COMMUNICATION_SEND,
+    
 )
 
 

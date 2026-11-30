@@ -1,27 +1,55 @@
-# Python
+
+# CRITICAL: Backend secrets and private data
+/backend/.env
+/backend/.env.*
+!/backend/.env.example
+/backend/venv/
+/backend/.venv/
+/backend/private_uploads/
+
+# Frontend environment files
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+
+# Python cache and generated files
 __pycache__/
 *.py[cod]
-*.pyd
 .pytest_cache/
 
-# Virtual environments
-venv/
-.venv/
-backend/venv/
-
-# Environment secrets
-.env
-.env.*
-!.env.example
-
-# Logs
+# Application logs
 *.log
 
-# IDE
-.vscode/
-.idea/
-
-# Generated files
-uploads/
-reports/
+# Database backups - keep local, never commit
 backups/
+*.backup
+
+# Root-level duplicate/old frontend source
+/src/
+
+# Local diagnostic and accidental files
+/findstr
+/backend_structure.txt
+/frontend_structure.txt
+/project_structure.txt
+
+# Frontend build artifacts
+frontend/.vercel/
+frontend/build/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Allow safe environment templates
+!backend/.env.example
+!frontend/.env.example
+
+/backend/app/api/v1/*_backup.py
+/backend/app/api/v1/*_backup.py
+/backend/app/services/*_backup.py
+/backend/project_structure.txtfrontend/**/*backup*
+/backend/project_structure.txt
+/frontend/src/app/super-admin/attendance/page.backup.tsx
+/frontend/src/app/super-admin/batches/page.backup.txt
+/frontend/src/app/super-admin/dashboard/page_backup.tsx

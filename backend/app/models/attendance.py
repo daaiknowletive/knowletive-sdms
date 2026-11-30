@@ -59,7 +59,7 @@ class AttendanceSession(Base):
 
     marked_by: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("faculty.id", ondelete="RESTRICT"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
 
@@ -162,3 +162,4 @@ class AttendanceRecord(Base):
     session: Mapped["AttendanceSession"] = relationship(
         back_populates="records",
     )
+    student: Mapped["Student"] = relationship("Student")

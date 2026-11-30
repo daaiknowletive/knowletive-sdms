@@ -19,6 +19,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
 from app.db.base import Base
+from app.models.people import Student, Faculty
+from app.models.organization import Batch
 
 
 class ScoringPeriodStatus(StrEnum):
@@ -166,6 +168,11 @@ class ScoringPeriod(Base):
         nullable=False,
     )
 
+    batch: Mapped["Batch"] = relationship(
+        "Batch",
+        foreign_keys=[batch_id],
+    )
+
     scores: Mapped[list["StudentScore"]] = relationship(
         back_populates="period",
         cascade="all, delete-orphan",
@@ -244,6 +251,16 @@ class StudentScore(Base):
 
     period: Mapped["ScoringPeriod"] = relationship(
         back_populates="scores",
+    )
+
+    student: Mapped["Student"] = relationship(
+        "Student",
+        foreign_keys=[student_id],
+    )
+
+    evaluator: Mapped["Faculty"] = relationship(
+        "Faculty",
+        foreign_keys=[evaluated_by],
     )
 
     details: Mapped[list["StudentScoreDetail"]] = relationship(

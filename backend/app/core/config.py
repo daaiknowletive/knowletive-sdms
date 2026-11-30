@@ -1,17 +1,45 @@
 
 from functools import lru_cache
 from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "Knowletive Student Development and Management System"
     APP_ENV: str = "development"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
+
+    # Daily Work file uploads — existing configuration
+    WORK_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "work_submissions"
+    )
+    WORK_UPLOAD_MAX_FILE_SIZE: int = 10 * 1024 * 1024  # 10 MB
+    WORK_UPLOAD_MAX_FILES: int = 5
+
+    # Spoken English file uploads
+    SPOKEN_ENGLISH_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "spoken_english"
+    )
+    SPOKEN_ENGLISH_UPLOAD_MAX_FILE_SIZE: int = 20 * 1024 * 1024  # 20 MB
+    # Community Feed uploads — separate private storage
+    COMMUNITY_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "community"
+    )
+    COMMUNITY_MAX_FILE_SIZE: int = 10 * 1024 * 1024  # 10 MB per file
+    COMMUNITY_MAX_FILES_PER_POST: int = 5
+
+    # Study Material uploads — separate private storage
+    STUDY_MATERIAL_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "study_materials"
+    )
+    STUDY_MATERIAL_MAX_FILE_SIZE: int = 25 * 1024 * 1024  # 25 MB
 
     # Local PostgreSQL configuration
     POSTGRES_USER: str | None = None

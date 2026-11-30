@@ -10,12 +10,12 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Numeric,
     String,
     Table,
     Text,
     UniqueConstraint,
+    Integer,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -60,24 +60,16 @@ class ParticipationStatus(StrEnum):
 activity_batches = Table(
     "activity_batches",
     Base.metadata,
-
     Column(
         "activity_id",
         Uuid(as_uuid=True),
-        ForeignKey(
-            "activities.id",
-            ondelete="CASCADE",
-        ),
+        ForeignKey("activities.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-
     Column(
         "batch_id",
         Uuid(as_uuid=True),
-        ForeignKey(
-            "batches.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("batches.id", ondelete="RESTRICT"),
         primary_key=True,
     ),
 )
@@ -88,27 +80,22 @@ activity_batches = Table(
 # ============================================================
 
 class Activity(Base):
+    """Institute-wide activities organized by Knowletive."""
+
     __tablename__ = "activities"
 
     __table_args__ = (
-
         CheckConstraint(
             "end_date IS NULL OR end_date >= start_date",
             name="ck_activity_dates",
         ),
-
         CheckConstraint(
             "status IN ('PLANNED', 'ONGOING', 'COMPLETED', 'CANCELLED')",
             name="ck_activity_status",
         ),
-
-        # Ensures that an activity can only reference
-        # a domain belonging to the same college.
-        ForeignKeyConstraint(
-            ["domain_id", "college_id"],
-            ["domains.id", "domains.college_id"],
-            name="fk_activity_domain_college",
-            ondelete="RESTRICT",
+        CheckConstraint(
+            "maximum_participants IS NULL OR maximum_participants > 0",
+            name="ck_activity_maximum_participants",
         ),
     )
 
@@ -134,31 +121,18 @@ class Activity(Base):
         nullable=False,
     )
 
-    # Optional domain assignment.
-    # The composite foreign key is defined in __table_args__.
     domain_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
+        ForeignKey("domains.id", ondelete="RESTRICT"),
         nullable=True,
-        index=True,
-    )
-
-    college_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey(
-            "colleges.id",
-            ondelete="RESTRICT",
-        ),
-        nullable=False,
         index=True,
     )
 
     coordinator_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "faculty.id",
-            ondelete="SET NULL",
-        ),
+        ForeignKey("faculty.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
 
     start_date: Mapped[date] = mapped_column(
@@ -178,6 +152,7 @@ class Activity(Base):
     )
 
     maximum_participants: Mapped[int | None] = mapped_column(
+        Integer,
         nullable=True,
     )
 
@@ -190,11 +165,9 @@ class Activity(Base):
 
     created_by: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "users.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
+        index=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -210,22 +183,20 @@ class Activity(Base):
         nullable=False,
     )
 
-    # Relationships
     batches: Mapped[list["Batch"]] = relationship(
+        "Batch",
         secondary=activity_batches,
     )
 
     participants: Mapped[list["ActivityParticipant"]] = relationship(
+        "ActivityParticipant",
         back_populates="activity",
         cascade="all, delete-orphan",
     )
 
-    coordinator: Mapped["Faculty | None"] = relationship()
+    coordinator: Mapped["Faculty | None"] = relationship("Faculty")
 
-    # Domain relationship.
-    domain: Mapped["Domain | None"] = relationship(
-        back_populates="activities",
-    )
+    domain: Mapped["Domain | None"] = relationship("Domain")
 
 
 # ============================================================
@@ -233,21 +204,20 @@ class Activity(Base):
 # ============================================================
 
 class ActivityParticipant(Base):
+    """Student registration and participation in an activity."""
+
     __tablename__ = "activity_participants"
 
     __table_args__ = (
-
         UniqueConstraint(
             "activity_id",
             "student_id",
             name="uq_activity_student",
         ),
-
         CheckConstraint(
             "status IN ('REGISTERED', 'ATTENDED', 'ABSENT', 'WITHDRAWN')",
             name="ck_activity_participation_status",
         ),
-
         CheckConstraint(
             "score IS NULL OR score >= 0",
             name="ck_activity_score_nonnegative",
@@ -262,20 +232,14 @@ class ActivityParticipant(Base):
 
     activity_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "activities.id",
-            ondelete="CASCADE",
-        ),
+        ForeignKey("activities.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
 
     student_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "students.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("students.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -304,5 +268,6 @@ class ActivityParticipant(Base):
     )
 
     activity: Mapped["Activity"] = relationship(
+        "Activity",
         back_populates="participants",
     )

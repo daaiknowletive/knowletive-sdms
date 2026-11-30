@@ -10,6 +10,7 @@ app = FastAPI(
     debug=settings.DEBUG,
 )
 
+# Register API v1 routes only once
 app.include_router(
     api_router,
     prefix=settings.API_V1_PREFIX,

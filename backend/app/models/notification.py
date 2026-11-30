@@ -1,0 +1,128 @@
+
+import uuid
+
+from sqlalchemy import (
+    Column,
+    String,
+    Text,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    func,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship
+
+from app.db.base import Base
+
+
+class Announcement(Base):
+    __tablename__ = "announcements"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+
+    # ALL, FACULTY, STUDENTS, BATCH
+    audience = Column(String(30), nullable=False, default="ALL")
+
+    target_batch_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("batches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    # DRAFT, PUBLISHED, ARCHIVED
+    status = Column(String(20), nullable=False, default="DRAFT")
+
+    created_by = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    published_at = Column(DateTime(timezone=True), nullable=True)
+
+    creator = relationship("User")
+    target_batch = relationship("Batch")
+
+    notifications = relationship(
+        "Notification",
+        back_populates="announcement",
+    )
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # Existing announcement notification support
+    announcement_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("announcements.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    # New Community Feed notification support
+    community_post_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("community_posts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+
+    is_read = Column(Boolean, nullable=False, default=False)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    read_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+    announcement = relationship(
+        "Announcement",
+        back_populates="notifications",
+    )
+
+    community_post = relationship("CommunityPost")
+
+
+Index(
+    "ix_notifications_user_read_created",
+    Notification.user_id,
+    Notification.is_read,
+    Notification.created_at,
+)

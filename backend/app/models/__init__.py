@@ -1,3 +1,4 @@
+
 from app.models.identity import (
     User,
     Role,
@@ -6,18 +7,40 @@ from app.models.identity import (
 )
 
 from app.models.organization import (
-    College,
+    EducationalInstitution,
+    Course,
     AcademicYear,
     Batch,
 )
 
-from app.models.admin_college_assignments import (
-    AdminCollegeAssignment,
-)
-
-# Domain Management
 from app.models.domains import (
     Domain,
+)
+
+from app.models.people import (
+    Student,
+    StudentEducationRecord,
+    StudentEnrollment,
+    Faculty,
+    FacultyBatchAssignment,
+    ExternalFacultyInstitutionAssignment,
+    ExternalFacultyStudentAccess,
+    CollegeFacultyBatchAccess,
+)
+
+from app.models.attendance import (
+    AttendanceSession,
+    AttendanceRecord,
+    AttendanceStatus,
+)
+
+from app.models.activities import (
+    Activity,
+    ActivityParticipant,
+    ActivityType,
+    ActivityStatus,
+    ParticipationStatus,
+    activity_batches,
 )
 
 from app.models.scoring import (
@@ -43,27 +66,62 @@ from app.models.student_tracker import (
     TrackerTaskStatus,
 )
 
-from app.models.people import (
-    Student,
-    StudentEnrollment,
-    Faculty,
-    FacultyBatchAssignment,
-    CollegeFacultyAssignment,
+from app.models.work_submissions import (
+    WorkAssignment,
+    WorkAssignmentAttachment,
+    WorkSubmission,
+    WorkSubmissionAttachment,
+    WorkSubmissionEvaluation,
 )
 
-from app.models.attendance import (
-    AttendanceSession,
-    AttendanceRecord,
-    AttendanceStatus,
+from app.models.project_development import (
+    Project,
+    ProjectMember,
+    ProjectSession,
+    ProjectTask,
+    ProjectMilestone,
+    ProjectIssue,
+    ProjectResource,
+    ProjectAttachment,
+    ProjectReview,
 )
 
-from app.models.activities import (
-    Activity,
-    ActivityParticipant,
-    ActivityType,
-    ActivityStatus,
-    ParticipationStatus,
-    activity_batches,
+from app.models.student_issues import (
+    StudentIssue,
+    StudentIssueMessage,
+)
+from app.models.suggestions import Suggestion
+
+from app.models.communication import (
+    CommunicationConversation,
+    CommunicationMessage,
+    CommunicationParticipantRead,
+)
+
+from app.models.study_material import (
+    StudyMaterial,
+    study_material_batches,
+)
+
+from app.models.notification import (
+    Announcement,
+    Notification,
+)
+
+from app.models.spoken_english import (
+    SpokenEnglishLesson,
+    SpokenEnglishMaterial,
+    SpokenEnglishVocabulary,
+    SpokenEnglishAssignment,
+    SpokenEnglishSubmission,
+    SpokenEnglishEvaluation,
+)
+from app.models.community import (
+    CommunityPost,
+    CommunityPostBatch,
+    CommunityPostAttachment,
+    CommunityComment,
+    CommunityPostLike,
 )
 
 
@@ -73,34 +131,32 @@ __all__ = [
     "Permission",
     "role_permissions",
 
-    "College",
+    "EducationalInstitution",
+    "Course",
     "AcademicYear",
     "Batch",
 
-    "AdminCollegeAssignment",
-
-    # Domain
     "Domain",
 
     "Student",
+    "StudentEducationRecord",
     "StudentEnrollment",
     "Faculty",
     "FacultyBatchAssignment",
-    "CollegeFacultyAssignment",
+    "ExternalFacultyInstitutionAssignment",
+    "ExternalFacultyStudentAccess",
+    "CollegeFacultyBatchAccess",
 
     "AttendanceSession",
     "AttendanceRecord",
     "AttendanceStatus",
 
-    "StudentDailyTracker",
-    "StudentTrackerTask",
-    "TrackerStatus",
-    "TrackerTaskStatus",
-
-    "FacultyDailyTracker",
-    "FacultyTrackerTask",
-    "FacultyTrackerStatus",
-    "FacultyTaskStatus",
+    "Activity",
+    "ActivityParticipant",
+    "ActivityType",
+    "ActivityStatus",
+    "ParticipationStatus",
+    "activity_batches",
 
     "ScoringCategory",
     "ScoringPeriod",
@@ -109,10 +165,56 @@ __all__ = [
     "ScoringPeriodStatus",
     "StudentScoreStatus",
 
-    "Activity",
-    "ActivityParticipant",
-    "ActivityType",
-    "ActivityStatus",
-    "ParticipationStatus",
-    "activity_batches",
+    "FacultyDailyTracker",
+    "FacultyTrackerTask",
+    "FacultyTrackerStatus",
+    "FacultyTaskStatus",
+
+    "StudentDailyTracker",
+    "StudentTrackerTask",
+    "TrackerStatus",
+    "TrackerTaskStatus",
+
+    "WorkAssignment",
+    "WorkAssignmentAttachment",
+    "WorkSubmission",
+    "WorkSubmissionAttachment",
+    "WorkSubmissionEvaluation",
+
+    "Project",
+    "ProjectMember",
+    "ProjectSession",
+    "ProjectTask",
+    "ProjectMilestone",
+    "ProjectIssue",
+    "ProjectResource",
+    "ProjectAttachment",
+    "ProjectReview",
+
+    "StudentIssue",
+    "StudentIssueMessage",
+    "Suggestion",
+
+    "CommunicationConversation",
+    "CommunicationMessage",
+    "CommunicationParticipantRead",
+
+    "StudyMaterial",
+    "study_material_batches",
+
+    "Announcement",
+    "Notification",
+
+    "SpokenEnglishLesson",
+    "SpokenEnglishMaterial",
+    "SpokenEnglishVocabulary",
+    "SpokenEnglishAssignment",
+    "SpokenEnglishSubmission",
+    "SpokenEnglishEvaluation",
+
+    "CommunityPost",
+    "CommunityPostBatch",
+    "CommunityPostAttachment",
+    "CommunityComment",
+    "CommunityPostLike",
 ]

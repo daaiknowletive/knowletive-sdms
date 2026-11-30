@@ -23,10 +23,27 @@ class PermissionCode(StrEnum):
     FACULTY_CREATE = "faculty.create"
     FACULTY_UPDATE = "faculty.update"
     FACULTY_DELETE = "faculty.delete"
+    FACULTY_ASSIGNMENTS_MANAGE = "faculty_assignments.manage"
+    
+    # Academic Management
+    COURSES_VIEW = "courses.view"
+    COURSES_MANAGE = "courses.manage"
+
+    ACADEMIC_YEARS_VIEW = "academic_years.view"
+    ACADEMIC_YEARS_MANAGE = "academic_years.manage"
+
+    BATCHES_VIEW = "batches.view"
+    BATCHES_MANAGE = "batches.manage"
+
 
     # Attendance
     ATTENDANCE_VIEW = "attendance.view"
     ATTENDANCE_MANAGE = "attendance.manage"
+
+    # Daily Work Submissions
+    WORK_SUBMISSIONS_VIEW = "work_submissions.view"
+    WORK_SUBMISSIONS_MANAGE = "work_submissions.manage"
+    WORK_SUBMISSIONS_SUBMIT = "work_submissions.submit"
 
     # Student Daily Tracker
     STUDENT_TRACKER_VIEW = "student_tracker.view"
@@ -70,8 +87,11 @@ class PermissionCode(StrEnum):
     MANUALS_VIEW = "manuals.view"
     MANUALS_MANAGE = "manuals.manage"
 
-    # Projects
+    # Project Development
     PROJECTS_VIEW = "projects.view"
+    PROJECTS_CREATE = "projects.create"
+    PROJECTS_SUBMIT = "projects.submit"
+    PROJECTS_REVIEW = "projects.review"
     PROJECTS_MANAGE = "projects.manage"
 
     # Internships and Placements
@@ -99,3 +119,22 @@ class PermissionCode(StrEnum):
 
     # System Settings
     SETTINGS_MANAGE = "settings.manage"
+
+    # Student Issue Management
+    ISSUES_VIEW = "issues.view"
+    ISSUES_CREATE = "issues.create"
+    ISSUES_RESPOND = "issues.respond"
+
+    # Faculty and Student Communication
+    COMMUNICATION_VIEW = "communication.view"
+    COMMUNICATION_SEND = "communication.send"
+
+
+    # Spoken English
+    SPOKEN_ENGLISH_VIEW = "spoken_english.view"
+    SPOKEN_ENGLISH_MANAGE = "spoken_english.manage"
+    SPOKEN_ENGLISH_SUBMIT = "spoken_english.submit"
+
+    # Suggestions
+    SUGGESTIONS_SUBMIT = "suggestions.submit"
+    SUGGESTIONS_VIEW = "suggestions.view"
