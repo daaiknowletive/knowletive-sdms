@@ -304,7 +304,7 @@ export default async function CollegeFacultyProjectDetailPage({
               </div>
             ) : null}
 
-            {project ? (
+            {dashboard && project ? (
               <>
                 <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e2a6b] via-blue-700 to-blue-500 p-7 text-white shadow-xl sm:p-9">
                   <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/20" />
