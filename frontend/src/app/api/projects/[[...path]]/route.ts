@@ -40,7 +40,7 @@ async function proxyRequest(
     const body =
       request.method === "GET" || request.method === "HEAD"
         ? undefined
-        : await request.arrayBuffer();
+        : Buffer.from(await request.arrayBuffer());
 
     const headers: HeadersInit = {
       Authorization: `Bearer ${token}`,
@@ -53,7 +53,9 @@ async function proxyRequest(
     }
 
     const response = await fetch(
-      `${BACKEND_URL}/projects/${endpoint}${query ? `?${query}` : ""}`,
+      `${BACKEND_URL}/projects${endpoint ? `/${endpoint}` : ""}${
+        query ? `?${query}` : ""
+      }`,
       {
         method: request.method,
         headers,
