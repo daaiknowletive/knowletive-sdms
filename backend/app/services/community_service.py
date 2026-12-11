@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.community import CommunityPostAttachment
 from app.models.identity import User
@@ -21,6 +21,7 @@ from app.models.community import (
     CommunityPostLike,
 )
 from app.models.notification import Notification
+from app.services.student_notification_service import StudentNotificationService
 
 
 ALLOWED_ROLES = {"SUPER_ADMIN", "FACULTY", "STUDENT"}
@@ -306,11 +307,28 @@ class CommunityService:
 
     def _create_post_notifications(self, post: CommunityPost):
         recipients = self._get_notification_recipients(post)
+        recipient_ids = [r.id for r in recipients]
+        student_by_user = {}
+        if recipient_ids:
+            rows = (
+                self.db.query(Student.user_id, Student.id)
+                .filter(
+                    Student.user_id.in_(recipient_ids),
+                    Student.status == "ACTIVE",
+                )
+                .all()
+            )
+            student_by_user = {uid: sid for uid, sid in rows}
 
         notifications = [
             Notification(
                 user_id=recipient.id,
+                student_id=student_by_user.get(recipient.id),
                 community_post_id=post.id,
+                module_slug="community-feed",
+                notification_type="POST",
+                reference_id=post.id,
+                reference_type="COMMUNITY_POST",
                 title="New Community Post",
                 message=f"{post.title} has been published.",
                 is_read=False,
@@ -330,37 +348,43 @@ class CommunityService:
         self,
         post: CommunityPost,
         current_user: User,
+        like_count: int | None = None,
+        comment_count: int | None = None,
+        is_liked: bool | None = None,
     ) -> dict:
         batch_ids = [
             item.batch_id for item in post.batches
         ]
 
-        like_count = (
-            self.db.query(func.count(CommunityPostLike.id))
-            .filter(CommunityPostLike.post_id == post.id)
-            .scalar()
-            or 0
-        )
-
-        comment_count = (
-            self.db.query(func.count(CommunityComment.id))
-            .filter(
-                CommunityComment.post_id == post.id,
-                CommunityComment.is_deleted.is_(False),
+        if like_count is None:
+            like_count = (
+                self.db.query(func.count(CommunityPostLike.id))
+                .filter(CommunityPostLike.post_id == post.id)
+                .scalar()
+                or 0
             )
-            .scalar()
-            or 0
-        )
 
-        is_liked = (
-            self.db.query(CommunityPostLike.id)
-            .filter(
-                CommunityPostLike.post_id == post.id,
-                CommunityPostLike.user_id == current_user.id,
+        if comment_count is None:
+            comment_count = (
+                self.db.query(func.count(CommunityComment.id))
+                .filter(
+                    CommunityComment.post_id == post.id,
+                    CommunityComment.is_deleted.is_(False),
+                )
+                .scalar()
+                or 0
             )
-            .first()
-            is not None
-        )
+
+        if is_liked is None:
+            is_liked = (
+                self.db.query(CommunityPostLike.id)
+                .filter(
+                    CommunityPostLike.post_id == post.id,
+                    CommunityPostLike.user_id == current_user.id,
+                )
+                .first()
+                is not None
+            )
 
         return {
             "id": post.id,
@@ -537,7 +561,12 @@ class CommunityService:
         total = query.count()
 
         posts = (
-            query.order_by(
+            query.options(
+                joinedload(CommunityPost.author),
+                selectinload(CommunityPost.batches),
+                selectinload(CommunityPost.attachments),
+            )
+            .order_by(
                 CommunityPost.published_at.desc().nullslast(),
                 CommunityPost.created_at.desc(),
             )
@@ -546,9 +575,54 @@ class CommunityService:
             .all()
         )
 
+        post_ids = [post.id for post in posts]
+        like_counts: dict[UUID, int] = {}
+        comment_counts: dict[UUID, int] = {}
+        liked_post_ids: set[UUID] = set()
+
+        if post_ids:
+            like_counts = dict(
+                self.db.query(
+                    CommunityPostLike.post_id,
+                    func.count(CommunityPostLike.id),
+                )
+                .filter(CommunityPostLike.post_id.in_(post_ids))
+                .group_by(CommunityPostLike.post_id)
+                .all()
+            )
+            comment_counts = dict(
+                self.db.query(
+                    CommunityComment.post_id,
+                    func.count(CommunityComment.id),
+                )
+                .filter(
+                    CommunityComment.post_id.in_(post_ids),
+                    CommunityComment.is_deleted.is_(False),
+                )
+                .group_by(CommunityComment.post_id)
+                .all()
+            )
+            liked_post_ids = {
+                row[0]
+                for row in (
+                    self.db.query(CommunityPostLike.post_id)
+                    .filter(
+                        CommunityPostLike.post_id.in_(post_ids),
+                        CommunityPostLike.user_id == current_user.id,
+                    )
+                    .all()
+                )
+            }
+
         return {
             "items": [
-                self._post_response(post, current_user)
+                self._post_response(
+                    post,
+                    current_user,
+                    like_count=like_counts.get(post.id, 0),
+                    comment_count=comment_counts.get(post.id, 0),
+                    is_liked=post.id in liked_post_ids,
+                )
                 for post in posts
             ],
             "total": total,
@@ -988,7 +1062,12 @@ class CommunityService:
         total = query.count()
 
         posts = (
-            query.order_by(
+            query.options(
+                joinedload(CommunityPost.author),
+                selectinload(CommunityPost.batches),
+                selectinload(CommunityPost.attachments),
+            )
+            .order_by(
                 CommunityPost.published_at.desc().nullslast(),
                 CommunityPost.created_at.desc(),
             )
@@ -997,9 +1076,54 @@ class CommunityService:
             .all()
         )
 
+        post_ids = [post.id for post in posts]
+        like_counts: dict[UUID, int] = {}
+        comment_counts: dict[UUID, int] = {}
+        liked_post_ids: set[UUID] = set()
+
+        if post_ids:
+            like_counts = dict(
+                self.db.query(
+                    CommunityPostLike.post_id,
+                    func.count(CommunityPostLike.id),
+                )
+                .filter(CommunityPostLike.post_id.in_(post_ids))
+                .group_by(CommunityPostLike.post_id)
+                .all()
+            )
+            comment_counts = dict(
+                self.db.query(
+                    CommunityComment.post_id,
+                    func.count(CommunityComment.id),
+                )
+                .filter(
+                    CommunityComment.post_id.in_(post_ids),
+                    CommunityComment.is_deleted.is_(False),
+                )
+                .group_by(CommunityComment.post_id)
+                .all()
+            )
+            liked_post_ids = {
+                row[0]
+                for row in (
+                    self.db.query(CommunityPostLike.post_id)
+                    .filter(
+                        CommunityPostLike.post_id.in_(post_ids),
+                        CommunityPostLike.user_id == current_user.id,
+                    )
+                    .all()
+                )
+            }
+
         return {
             "items": [
-                self._post_response(post, current_user)
+                self._post_response(
+                    post,
+                    current_user,
+                    like_count=like_counts.get(post.id, 0),
+                    comment_count=comment_counts.get(post.id, 0),
+                    is_liked=post.id in liked_post_ids,
+                )
                 for post in posts
             ],
             "total": total,
@@ -1290,6 +1414,43 @@ class CommunityService:
 
         try:
             self.db.add(comment)
+            self.db.flush()
+
+            participant_user_ids = {
+                row[0]
+                for row in (
+                    self.db.query(CommunityComment.user_id)
+                    .filter(
+                        CommunityComment.post_id == post.id,
+                        CommunityComment.is_deleted.is_(False),
+                        CommunityComment.user_id != current_user.id,
+                    )
+                    .distinct()
+                    .all()
+                )
+            }
+            if parent_id:
+                parent_uid = (
+                    self.db.query(CommunityComment.user_id)
+                    .filter(CommunityComment.id == parent_id)
+                    .scalar()
+                )
+                if parent_uid and parent_uid != current_user.id:
+                    participant_user_ids.add(parent_uid)
+
+            if participant_user_ids:
+                StudentNotificationService.notify_user_ids(
+                    self.db,
+                    participant_user_ids,
+                    module_slug="community-feed",
+                    notification_type="REPLY" if parent_id else "COMMENT",
+                    title=f"New reply on {post.title}",
+                    message=comment.content[:180],
+                    reference_id=comment.id,
+                    reference_type="COMMUNITY_COMMENT",
+                    exclude_user_id=current_user.id,
+                )
+
             self.db.commit()
             self.db.refresh(comment)
 
@@ -1330,32 +1491,40 @@ class CommunityService:
         total = query.count()
 
         comments = (
-            query.order_by(CommunityComment.created_at.asc())
+            query.options(joinedload(CommunityComment.user))
+            .order_by(CommunityComment.created_at.asc())
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()
         )
 
-        items = []
+        comment_ids = [comment.id for comment in comments]
+        replies_by_parent: dict[UUID, list[CommunityComment]] = {}
 
-        for comment in comments:
-            item = self._comment_response(comment)
-
-            replies = (
+        if comment_ids:
+            all_replies = (
                 self.db.query(CommunityComment)
+                .options(joinedload(CommunityComment.user))
                 .filter(
-                    CommunityComment.parent_comment_id == comment.id,
+                    CommunityComment.parent_comment_id.in_(comment_ids),
                     CommunityComment.is_deleted.is_(False),
                 )
                 .order_by(CommunityComment.created_at.asc())
                 .all()
             )
+            for reply in all_replies:
+                replies_by_parent.setdefault(
+                    reply.parent_comment_id, []
+                ).append(reply)
 
+        items = []
+
+        for comment in comments:
+            item = self._comment_response(comment)
             item["replies"] = [
                 self._comment_response(reply)
-                for reply in replies
+                for reply in replies_by_parent.get(comment.id, [])
             ]
-
             items.append(item)
 
         return {

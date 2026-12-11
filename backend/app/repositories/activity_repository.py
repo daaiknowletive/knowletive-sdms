@@ -3,7 +3,7 @@ from datetime import date
 from uuid import UUID
 
 from sqlalchemy import and_, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.activities import (
     Activity,
@@ -176,7 +176,7 @@ class ActivityRepository:
         )
 
         return (
-            query
+            query.options(selectinload(Activity.batches))
             .distinct()
             .order_by(
                 Activity.start_date.desc(),

@@ -41,7 +41,7 @@ async function proxyRequest(
     const body =
       request.method === "GET" || request.method === "HEAD"
         ? undefined
-        : await request.arrayBuffer();
+        : Buffer.from(await request.arrayBuffer());
 
     const headers: HeadersInit = {
       Authorization: `Bearer ${token}`,

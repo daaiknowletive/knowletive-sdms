@@ -32,6 +32,7 @@ async function authorizeSuperAdmin() {
         Authorization: `Bearer ${token}`,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest) {
           Authorization: `Bearer ${auth.token}`,
         },
         cache: "no-store",
+        signal: AbortSignal.timeout(10000),
       }
     );
 
@@ -116,6 +118,7 @@ export async function POST(request: NextRequest) {
         },
         body: JSON.stringify(body),
         cache: "no-store",
+        signal: AbortSignal.timeout(10000),
       }
     );
 

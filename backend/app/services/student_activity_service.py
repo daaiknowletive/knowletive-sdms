@@ -361,8 +361,12 @@ class StudentActivityService:
             to_date,
         )
 
+        tasks_by_tracker = self.repository.get_tracker_tasks_by_trackers(
+            [tracker.id for tracker in trackers]
+        )
+
         for tracker in trackers:
-            tasks = self.repository.get_tracker_tasks(tracker.id)
+            tasks = tasks_by_tracker.get(tracker.id, [])
 
             add_event({
                 "event_type": "DAILY_TRACKER",

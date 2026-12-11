@@ -24,6 +24,7 @@ from app.models.work_submissions import (
 from app.repositories.work_submission_repository import (
     WorkSubmissionRepository,
 )
+from app.services.student_notification_service import StudentNotificationService
 
 
 class WorkSubmissionService:
@@ -306,6 +307,19 @@ class WorkSubmissionService:
         try:
             assignment = self.repository.create_assignment(data)
 
+            if assignment.status == "PUBLISHED":
+                StudentNotificationService.notify_students_for_batches(
+                    self.db,
+                    [assignment.batch_id],
+                    module_slug="daily-work-submissions",
+                    notification_type="ASSIGNMENT",
+                    title=f"New Assignment: {assignment.title}",
+                    message=assignment.description or "A new daily work assignment has been published.",
+                    reference_id=assignment.id,
+                    reference_type="WORK_ASSIGNMENT",
+                    exclude_user_id=current_user.id,
+                )
+
             self.db.commit()
 
             return self.repository.get_assignment_by_id(
@@ -441,6 +455,18 @@ class WorkSubmissionService:
         assignment.status = new_status
 
         try:
+            if new_status == "PUBLISHED":
+                StudentNotificationService.notify_students_for_batches(
+                    self.db,
+                    [assignment.batch_id],
+                    module_slug="daily-work-submissions",
+                    notification_type="ASSIGNMENT",
+                    title=f"New Assignment: {assignment.title}",
+                    message=assignment.description or "A new daily work assignment has been published.",
+                    reference_id=assignment.id,
+                    reference_type="WORK_ASSIGNMENT",
+                    exclude_user_id=current_user.id,
+                )
             self.db.commit()
             return self.repository.get_assignment_by_id(
                 assignment.id
@@ -535,37 +561,19 @@ class WorkSubmissionService:
 
             # Students can only see published assignments.
             status = "PUBLISHED"
-
-            items = []
-            total = 0
             skip = (page - 1) * page_size
 
-            for enrolled_batch_id in batch_ids:
-                remaining = max(page_size - len(items), 0)
-
-                if remaining == 0:
-                    break
-
-                assignments = self.repository.get_assignments(
-                    batch_id=enrolled_batch_id,
-                    status=status,
-                    skip=skip,
-                    limit=remaining,
-                )
-
-                items.extend(assignments)
-
-                total += self.repository.count_assignments(
-                    batch_id=enrolled_batch_id,
-                    status=status,
-                )
-
-            items.sort(
-                key=lambda item: item.created_at,
-                reverse=True,
+            items = self.repository.get_assignments(
+                batch_ids=batch_ids,
+                status=status,
+                skip=skip,
+                limit=page_size,
             )
 
-            items = items[:page_size]
+            total = self.repository.count_assignments(
+                batch_ids=batch_ids,
+                status=status,
+            )
 
             return {
                 "items": items,
@@ -1123,7 +1131,7 @@ class WorkSubmissionService:
                 "evaluated_at": self._now(),
             }
 
-            self.repository.create_evaluation(
+            evaluation = self.repository.create_evaluation(
                 evaluation_data
             )
 
@@ -1132,6 +1140,18 @@ class WorkSubmissionService:
             locked_submission.evaluated_by = current_user.id
             locked_submission.evaluated_at = self._now()
             locked_submission.status = new_status
+
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                [locked_submission.student_id],
+                module_slug="submissions",
+                notification_type="EVALUATION",
+                title=f"Submission Feedback: {assignment.title}",
+                message=data.get("feedback") or f"Marks awarded: {marks}/{assignment.max_marks}",
+                reference_id=evaluation.id,
+                reference_type="WORK_EVALUATION",
+                exclude_user_id=current_user.id,
+            )
 
             self.db.commit()
 

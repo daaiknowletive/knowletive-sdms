@@ -557,18 +557,34 @@ export default async function SuperAdminDashboard({
   let activeUsersLoaded: number | null = null;
   let studentProfilesLoaded: number | null = null;
   let dataError = false;
+  let monitoring: ProjectMonitoringResponse | null = null;
+  let monitoringError = "";
 
-  try {
-    const [usersResponse, studentsResponse] = await Promise.all([
+  const monitoringParams = new URLSearchParams({
+    page: String(monitoringPage),
+    page_size: "20",
+  });
+  if (selectedAcademicYear)
+    monitoringParams.set("academic_year_id", selectedAcademicYear);
+  if (selectedBatch) monitoringParams.set("batch_id", selectedBatch);
+  if (selectedFaculty)
+    monitoringParams.set("guide_faculty_id", selectedFaculty);
+  if (selectedStatus) monitoringParams.set("project_status", selectedStatus);
+
+  const [usersResult, studentsResult, monitoringResult] =
+    await Promise.allSettled([
       fetchBackend("/users?offset=0&limit=100", token),
       fetchBackend("/students?offset=0&limit=100", token),
+      fetchBackend(
+        `/projects/monitoring/dashboard?${monitoringParams.toString()}`,
+        token
+      ),
     ]);
 
-    if (usersResponse.ok) {
-      const userData: UserListResponse = await usersResponse.json();
-
+  try {
+    if (usersResult.status === "fulfilled" && usersResult.value.ok) {
+      const userData: UserListResponse = await usersResult.value.json();
       totalUsers = userData.total;
-
       activeUsersLoaded = userData.items.filter(
         (user) => user.is_active
       ).length;
@@ -576,9 +592,9 @@ export default async function SuperAdminDashboard({
       dataError = true;
     }
 
-    if (studentsResponse.ok) {
-      const studentData: StudentListResponse = await studentsResponse.json();
-
+    if (studentsResult.status === "fulfilled" && studentsResult.value.ok) {
+      const studentData: StudentListResponse =
+        await studentsResult.value.json();
       studentProfilesLoaded = studentData.total;
     } else {
       dataError = true;
@@ -587,31 +603,20 @@ export default async function SuperAdminDashboard({
     dataError = true;
   }
 
-  let monitoring: ProjectMonitoringResponse | null = null;
-  let monitoringError = "";
   try {
-    const monitoringParams = new URLSearchParams({
-      page: String(monitoringPage),
-      page_size: "20",
-    });
-    if (selectedAcademicYear)
-      monitoringParams.set("academic_year_id", selectedAcademicYear);
-    if (selectedBatch) monitoringParams.set("batch_id", selectedBatch);
-    if (selectedFaculty)
-      monitoringParams.set("guide_faculty_id", selectedFaculty);
-    if (selectedStatus) monitoringParams.set("project_status", selectedStatus);
-    const monitoringResponse = await fetchBackend(
-      `/projects/monitoring/dashboard?${monitoringParams.toString()}`,
-      token
-    );
-    if (monitoringResponse.ok) {
-      monitoring = await monitoringResponse.json();
+    if (monitoringResult.status === "fulfilled") {
+      const monitoringResponse = monitoringResult.value;
+      if (monitoringResponse.ok) {
+        monitoring = await monitoringResponse.json();
+      } else {
+        const body = await monitoringResponse.json().catch(() => null);
+        monitoringError =
+          typeof body?.detail === "string"
+            ? body.detail
+            : `Unable to load project monitoring (HTTP ${monitoringResponse.status}).`;
+      }
     } else {
-      const body = await monitoringResponse.json().catch(() => null);
-      monitoringError =
-        typeof body?.detail === "string"
-          ? body.detail
-          : `Unable to load project monitoring (HTTP ${monitoringResponse.status}).`;
+      monitoringError = "Unable to connect to project monitoring service.";
     }
   } catch {
     monitoringError =

@@ -61,11 +61,16 @@ class WorkSubmissionRepository:
         status: str | None = None,
         skip: int = 0,
         limit: int = 100,
+        batch_ids: list[UUID] | None = None,
     ) -> list[WorkAssignment]:
 
         stmt = select(WorkAssignment)
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            stmt = stmt.where(
+                WorkAssignment.batch_id.in_(batch_ids)
+            )
+        elif batch_id is not None:
             stmt = stmt.where(
                 WorkAssignment.batch_id == batch_id
             )
@@ -94,13 +99,18 @@ class WorkSubmissionRepository:
         self,
         batch_id: UUID | None = None,
         status: str | None = None,
+        batch_ids: list[UUID] | None = None,
     ) -> int:
 
         stmt = select(
             func.count(WorkAssignment.id)
         )
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            stmt = stmt.where(
+                WorkAssignment.batch_id.in_(batch_ids)
+            )
+        elif batch_id is not None:
             stmt = stmt.where(
                 WorkAssignment.batch_id == batch_id
             )

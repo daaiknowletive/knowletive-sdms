@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useStudentNotificationsOptional } from "@/components/student/StudentNotificationProvider";
 
 interface Notification {
   id: number | string;
@@ -27,6 +28,8 @@ export default function NotificationBell({
   filterTitle,
 }: NotificationBellProps) {
   const router = useRouter();
+  const studentContext = useStudentNotificationsOptional();
+  const useCentralStudentState = Boolean(studentContext && !filterTitle);
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -35,6 +38,16 @@ export default function NotificationBell({
   const [openingId, setOpeningId] = useState<string | number | null>(null);
 
   const fetchNotifications = useCallback(async () => {
+    if (useCentralStudentState && studentContext) {
+      setLoading(true);
+      try {
+        await studentContext.refreshNotifications();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       const response = await fetch(
         "/api/notifications?page=1&page_size=100",
@@ -61,15 +74,40 @@ export default function NotificationBell({
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
     }
-  }, [filterTitle]);
+  }, [filterTitle, studentContext, useCentralStudentState]);
 
   useEffect(() => {
+    if (useCentralStudentState) return;
+
     fetchNotifications();
 
-    const interval = window.setInterval(fetchNotifications, 15000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    }, 15000);
 
-    return () => window.clearInterval(interval);
-  }, [fetchNotifications]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [fetchNotifications, useCentralStudentState]);
+
+  const activeNotifications: Notification[] =
+    useCentralStudentState && studentContext
+      ? studentContext.notifications
+      : notifications;
+  const activeUnreadCount =
+    useCentralStudentState && studentContext
+      ? studentContext.totalUnread
+      : unreadCount;
 
   const handleNotificationClick = async (
     notification: Notification
@@ -79,8 +117,12 @@ export default function NotificationBell({
     setOpeningId(notification.id);
 
     try {
-      // Mark the selected notification as read.
-      if (!notification.is_read) {
+      if (useCentralStudentState && studentContext) {
+        if (!notification.is_read) {
+          await studentContext.markNotificationRead(notification.id);
+        }
+      } else if (!notification.is_read) {
+        // Mark the selected notification as read.
         const response = await fetch(
           `/api/notifications/${encodeURIComponent(
             String(notification.id)
@@ -134,7 +176,7 @@ export default function NotificationBell({
       <button
         type="button"
         onClick={() => setIsOpen((previous) => !previous)}
-        aria-label={`Notifications, ${unreadCount} unread`}
+        aria-label={`Notifications, ${activeUnreadCount} unread`}
         aria-expanded={isOpen}
         className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
       >
@@ -157,12 +199,6 @@ export default function NotificationBell({
             d="M10 21h4"
           />
         </svg>
-
-        {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
       </button>
 
       {/* NOTIFICATION DROPDOWN */}
@@ -183,8 +219,8 @@ export default function NotificationBell({
                   Notifications
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  {unreadCount} unread notification
-                  {unreadCount !== 1 ? "s" : ""}
+                  {activeUnreadCount} unread notification
+                  {activeUnreadCount !== 1 ? "s" : ""}
                 </p>
               </div>
 
@@ -203,7 +239,7 @@ export default function NotificationBell({
                 <p className="p-8 text-center text-sm text-slate-500">
                   Loading notifications...
                 </p>
-              ) : notifications.length === 0 ? (
+              ) : activeNotifications.length === 0 ? (
                 <div className="px-5 py-10 text-center">
                   <div className="mb-3 text-3xl">🔔</div>
                   <p className="text-sm font-semibold text-slate-700">
@@ -215,7 +251,7 @@ export default function NotificationBell({
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {notifications.map((notification) => (
+                  {activeNotifications.map((notification) => (
                     <button
                       type="button"
                       key={notification.id}

@@ -151,16 +151,21 @@ export default async function CollegeFacultyProgressTrackersPage({
   if (statusFilter) query.set("status", statusFilter);
   if (batchId) query.set("batch_id", batchId);
 
-  // Fetch only batches explicitly authorized for this College Faculty account.
+  // Fetch batches and tracker list concurrently rather than sequentially.
   let batches: Array<{ id: string; name: string; code?: string }> = [];
-  try {
-    const batchResponse = await fetchBackend(
-      "/student-tracker/college-faculty/batches",
-      token,
-    );
+  let data: TrackerListResponse = {
+    items: [], total: 0, page, page_size: 20, total_pages: 0,
+  };
+  let loadError = "";
 
-    if (batchResponse.ok) {
-      const batchPayload = await batchResponse.json();
+  const [batchResult, trackerResult] = await Promise.allSettled([
+    fetchBackend("/student-tracker/college-faculty/batches", token),
+    fetchBackend(`/student-tracker/college-faculty?${query.toString()}`, token),
+  ]);
+
+  try {
+    if (batchResult.status === "fulfilled" && batchResult.value.ok) {
+      const batchPayload = await batchResult.value.json();
       const batchRows = Array.isArray(batchPayload)
         ? batchPayload
         : (batchPayload.items ?? []);
@@ -177,21 +182,14 @@ export default async function CollegeFacultyProgressTrackersPage({
     // Keep the page usable if the authorized batch list cannot be loaded.
   }
 
-  let data: TrackerListResponse = {
-    items: [], total: 0, page, page_size: 20, total_pages: 0,
-  };
-  let loadError = "";
-
   try {
-    const response = await fetchBackend(
-      `/student-tracker/college-faculty?${query.toString()}`,
-      token,
-    );
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
+    if (trackerResult.status !== "fulfilled") {
+      loadError = "Unable to connect to the progress tracker service.";
+    } else if (!trackerResult.value.ok) {
+      const body = await trackerResult.value.json().catch(() => null);
       loadError = body?.detail || "We couldn't load progress tracker records.";
     } else {
-      data = await response.json();
+      data = await trackerResult.value.json();
     }
   } catch {
     loadError = "Unable to connect to the server. Please check that the backend is running.";

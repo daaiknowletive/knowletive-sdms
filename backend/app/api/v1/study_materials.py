@@ -28,6 +28,7 @@ from app.schemas.study_material import (
     StudyMaterialListResponse,
 )
 from app.services.study_material_service import StudyMaterialService
+from app.utils.file_streaming import stream_upload_to_path
 
 
 router = APIRouter(
@@ -94,7 +95,7 @@ def validate_storage_path(file_path: str) -> Path:
     response_model=StudyMaterialResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_study_material(
+def upload_study_material(
     title: str = Form(...),
     batch_ids: str = Form(...),
     description: str | None = Form(None),
@@ -117,22 +118,6 @@ async def upload_study_material(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="This file type is not supported.",
-        )
-
-    content = await uploaded_file.read(
-        settings.STUDY_MATERIAL_MAX_FILE_SIZE + 1
-    )
-
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uploaded file is empty.",
-        )
-
-    if len(content) > settings.STUDY_MATERIAL_MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File exceeds the 25 MB upload limit.",
         )
 
     try:
@@ -163,7 +148,12 @@ async def upload_study_material(
     )
 
     try:
-        file_path.write_bytes(content)
+        file_size = stream_upload_to_path(
+            uploaded_file,
+            file_path,
+            max_bytes=settings.STUDY_MATERIAL_MAX_FILE_SIZE,
+            limit_label="File exceeds the 25 MB upload limit.",
+        )
 
         payload = StudyMaterialCreate(
             title=title,
@@ -180,7 +170,7 @@ async def upload_study_material(
             "storage_path": str(file_path),
             "content_type": content_type,
             "file_extension": extension,
-            "file_size": len(content),
+            "file_size": file_size,
         }
 
         result = StudyMaterialService(db).create_material(
@@ -196,7 +186,7 @@ async def upload_study_material(
         raise
 
     finally:
-        await uploaded_file.close()
+        uploaded_file.file.close()
 
 
 @router.get(

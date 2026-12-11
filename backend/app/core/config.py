@@ -14,7 +14,16 @@ class Settings(BaseSettings):
     APP_NAME: str = "Knowletive Student Development and Management System"
     APP_ENV: str = "development"
     DEBUG: bool = True
+    SQL_ECHO: bool = False
     API_V1_PREFIX: str = "/api/v1"
+
+    # Database connection pool & safety limits
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_RECYCLE: int = 1800
+    DB_POOL_TIMEOUT: int = 30
+    DB_STATEMENT_TIMEOUT_MS: int = 30000
+    SLOW_REQUEST_THRESHOLD_MS: float = 500.0
 
     # Daily Work file uploads — existing configuration
     WORK_UPLOAD_DIR: Path = (

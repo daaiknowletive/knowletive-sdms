@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.identity import User
+from app.utils.file_streaming import stream_upload_to_path
 from app.schemas.community import (
     CommunityAttachmentResponse,
     CommunityPostCreate,
@@ -325,7 +326,7 @@ def delete_community_comment(
     response_model=list[CommunityAttachmentResponse],
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_community_attachments(
+def upload_community_attachments(
     post_id: UUID,
     files: list[UploadFile] = File(...),
     current_user: User = Depends(get_current_user),
@@ -360,24 +361,6 @@ async def upload_community_attachments(
                     detail=f"Unsupported file type: {extension}",
                 )
 
-            content = await uploaded_file.read(
-                settings.COMMUNITY_MAX_FILE_SIZE + 1
-            )
-
-            if not content:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Empty files cannot be uploaded.",
-                )
-
-            if len(content) > settings.COMMUNITY_MAX_FILE_SIZE:
-                raise HTTPException(
-                    status_code=413,
-                    detail="Each attachment must be 10 MB or smaller.",
-                )
-
-            validate_community_file_content(extension, content)
-
             stored_filename = f"{uuid4().hex}{extension}"
             file_path = get_safe_community_upload_path(stored_filename)
 
@@ -393,7 +376,16 @@ async def upload_community_attachments(
                 else "FILE"
             )
 
-            file_path.write_bytes(content)
+            file_size = stream_upload_to_path(
+                uploaded_file,
+                file_path,
+                max_bytes=settings.COMMUNITY_MAX_FILE_SIZE,
+                limit_label="Each attachment must be 10 MB or smaller.",
+                empty_label="Empty files cannot be uploaded.",
+                first_chunk_validator=lambda chunk, ext=extension: validate_community_file_content(
+                    ext, chunk
+                ),
+            )
             saved_paths.append(file_path)
 
             attachment = service.add_attachment(
@@ -404,7 +396,7 @@ async def upload_community_attachments(
                     "stored_filename": stored_filename,
                     "storage_path": str(file_path),
                     "content_type": content_type,
-                    "file_size": len(content),
+                    "file_size": file_size,
                 },
                 current_user=current_user,
             )
@@ -428,7 +420,7 @@ async def upload_community_attachments(
 
     finally:
         for uploaded_file in files:
-            await uploaded_file.close()
+            uploaded_file.file.close()
 
 
 # =========================================================

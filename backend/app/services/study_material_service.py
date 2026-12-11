@@ -12,6 +12,7 @@ from app.models.study_material import StudyMaterial
 from app.repositories.study_material_repository import (
     StudyMaterialRepository,
 )
+from app.services.student_notification_service import StudentNotificationService
 
 
 ALLOWED_CATEGORIES = {
@@ -588,6 +589,20 @@ class StudyMaterialService:
                 )
 
             self.repository.update_material(material)
+            self.db.flush()
+
+            if material.status == "PUBLISHED" and batch_ids:
+                StudentNotificationService.notify_students_for_batches(
+                    self.db,
+                    batch_ids,
+                    module_slug="study-materials",
+                    notification_type="UPLOAD",
+                    title=f"New Study Material: {material.title}",
+                    message=material.description or f"{material.title} is now available.",
+                    reference_id=material.id,
+                    reference_type="STUDY_MATERIAL",
+                    exclude_user_id=current_user.id,
+                )
 
             self.db.commit()
             self.db.refresh(material)
@@ -657,6 +672,18 @@ class StudyMaterialService:
 
             if new_status == "PUBLISHED":
                 material.published_at = datetime.now(timezone.utc)
+                self.db.flush()
+                StudentNotificationService.notify_students_for_batches(
+                    self.db,
+                    [batch.id for batch in material.batches],
+                    module_slug="study-materials",
+                    notification_type="UPLOAD",
+                    title=f"New Study Material: {material.title}",
+                    message=material.description or f"{material.title} has been published.",
+                    reference_id=material.id,
+                    reference_type="STUDY_MATERIAL",
+                    exclude_user_id=current_user.id,
+                )
 
             self.db.commit()
             self.db.refresh(material)

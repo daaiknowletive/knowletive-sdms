@@ -21,6 +21,7 @@ from app.db.session import get_db
 from app.core.config import settings
 from app.core.permissions import PermissionCode
 from app.core.dependencies import require_permissions
+from app.utils.file_streaming import stream_upload_to_path
 
 from app.schemas.spoken_english import (
     SpokenEnglishLessonCreate,
@@ -88,7 +89,7 @@ def safe_filename(filename: str) -> str:
     return filename[:255]
 
 
-async def save_spoken_file(file: UploadFile):
+def save_spoken_file(file: UploadFile):
     if not file or not file.filename:
         raise HTTPException(
             status_code=400,
@@ -119,23 +120,6 @@ async def save_spoken_file(file: UploadFile):
             detail="Unsupported file type.",
         )
 
-    content = await file.read(
-        settings.SPOKEN_ENGLISH_UPLOAD_MAX_FILE_SIZE + 1
-    )
-
-    if not content:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded file is empty.",
-        )
-
-    if len(content) > settings.SPOKEN_ENGLISH_UPLOAD_MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Maximum file size is 20 MB.",
-        )
-
-    # Basic file signature validation for common formats.
     signatures = {
         ".pdf": lambda b: b.startswith(b"%PDF-"),
         ".png": lambda b: b.startswith(b"\x89PNG"),
@@ -154,11 +138,12 @@ async def save_spoken_file(file: UploadFile):
         ".mp4": lambda b: len(b) > 12 and b[4:8] == b"ftyp",
     }
 
-    if extension in signatures and not signatures[extension](content):
-        raise HTTPException(
-            status_code=400,
-            detail="File content does not match its extension.",
-        )
+    def _validate_header(first_chunk: bytes) -> None:
+        if extension in signatures and not signatures[extension](first_chunk):
+            raise HTTPException(
+                status_code=400,
+                detail="File content does not match its extension.",
+            )
 
     upload_dir = settings.SPOKEN_ENGLISH_UPLOAD_DIR
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -167,7 +152,15 @@ async def save_spoken_file(file: UploadFile):
     destination = upload_dir / stored_filename
 
     try:
-        destination.write_bytes(content)
+        file_size = stream_upload_to_path(
+            file,
+            destination,
+            max_bytes=settings.SPOKEN_ENGLISH_UPLOAD_MAX_FILE_SIZE,
+            limit_label="Maximum file size is 20 MB.",
+            first_chunk_validator=_validate_header,
+        )
+    except HTTPException:
+        raise
     except OSError:
         raise HTTPException(
             status_code=500,
@@ -179,7 +172,7 @@ async def save_spoken_file(file: UploadFile):
         "stored_filename": stored_filename,
         "storage_path": str(destination.resolve()),
         "content_type": file.content_type or "application/octet-stream",
-        "file_size": len(content),
+        "file_size": file_size,
         "path": destination,
     }
 
@@ -348,7 +341,7 @@ def list_materials(
     response_model=SpokenEnglishMaterialResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_material(
+def add_material(
     lesson_id: UUID,
     title: str = Form(...),
     material_type: str = Form(...),
@@ -370,7 +363,7 @@ async def add_material(
         }
 
         if file:
-            saved = await save_spoken_file(file)
+            saved = save_spoken_file(file)
             data.update({
                 key: saved[key]
                 for key in (
@@ -658,7 +651,7 @@ def change_assignment_status(
     response_model=SpokenEnglishSubmissionResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def submit_assignment(
+def submit_assignment(
     assignment_id: UUID,
     submission_text: str | None = Form(None),
     file: UploadFile | None = File(None),
@@ -675,7 +668,7 @@ async def submit_assignment(
         }
 
         if file:
-            saved = await save_spoken_file(file)
+            saved = save_spoken_file(file)
             data.update({
                 key: saved[key]
                 for key in (

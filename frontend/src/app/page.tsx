@@ -275,14 +275,20 @@ export default function Home() {
   // Soft spotlight + tilt on the showcase panel (desktop pointer only).
   function handleShowcaseMove(event: MouseEvent<HTMLElement>) {
     const panel = event.currentTarget;
-    const rect = panel.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
+    const clientX = event.clientX;
+    const clientY = event.clientY;
 
-    panel.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
-    panel.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
-    panel.style.setProperty("--ry", `${((x - 0.5) * 7).toFixed(2)}deg`);
-    panel.style.setProperty("--rx", `${((0.5 - y) * 5).toFixed(2)}deg`);
+    window.requestAnimationFrame(() => {
+      const rect = panel.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (clientX - rect.left) / rect.width;
+      const y = (clientY - rect.top) / rect.height;
+
+      panel.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+      panel.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+      panel.style.setProperty("--ry", `${((x - 0.5) * 7).toFixed(2)}deg`);
+      panel.style.setProperty("--rx", `${((0.5 - y) * 5).toFixed(2)}deg`);
+    });
   }
 
   function handleShowcaseLeave(event: MouseEvent<HTMLElement>) {
@@ -416,13 +422,9 @@ export default function Home() {
         localStorage.removeItem("knowletive_email");
       }
 
-      // Step 2: Verify authenticated user.
-      const sessionResponse = await fetch("/api/auth/me", {
-        method: "GET",
-        cache: "no-store",
-      });
-
-      if (!sessionResponse.ok) {
+      // Step 2: Use authenticated user returned directly by /api/auth/login (avoid duplicate /api/auth/me roundtrip).
+      const sessionUser: AuthUser | undefined = loginResult?.user;
+      if (!sessionUser) {
         await fetch("/api/auth/logout", {
           method: "POST",
         });
@@ -430,8 +432,6 @@ export default function Home() {
         setMessage("Unable to verify your login session.");
         return;
       }
-
-      const sessionUser: AuthUser = await sessionResponse.json();
 
       // Step 3: Verify selected role against actual account role.
       if (sessionUser.role !== selectedRole) {

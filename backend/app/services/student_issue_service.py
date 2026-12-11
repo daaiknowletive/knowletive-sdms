@@ -10,6 +10,7 @@ from app.models.student_issues import StudentIssue, StudentIssueMessage
 from app.repositories.student_issue_repository import (
     StudentIssueRepository,
 )
+from app.services.student_notification_service import StudentNotificationService
 
 
 class StudentIssueService:
@@ -36,15 +37,21 @@ class StudentIssueService:
     # RESPONSE FORMATTERS
     # --------------------------------------------------
 
-    def _issue_response(self, issue, include_messages=False):
+    def _issue_response(
+        self,
+        issue,
+        include_messages=False,
+        faculty_names: list[str] | None = None,
+    ):
         """
         Return issue information with student, batch and
         assigned faculty names.
         """
 
-        faculty_names = self.repository.get_faculty_names_for_batch(
-            issue.batch_id
-        )
+        if faculty_names is None:
+            faculty_names = self.repository.get_faculty_names_for_batch(
+                issue.batch_id
+            )
 
         result = {
             "id": issue.id,
@@ -313,9 +320,17 @@ class StudentIssueService:
                 detail="You are not authorized to view issues.",
             )
 
+        batch_ids = list({issue.batch_id for issue in items})
+        faculty_by_batch = self.repository.get_faculty_names_for_batches(
+            batch_ids
+        )
+
         return {
             "items": [
-                self._issue_response(issue)
+                self._issue_response(
+                    issue,
+                    faculty_names=faculty_by_batch.get(issue.batch_id, []),
+                )
                 for issue in items
             ],
             "total": total,
@@ -371,10 +386,24 @@ class StudentIssueService:
 
         try:
             self.repository.add_message(message)
+            self.db.flush()
 
             if self._role(current_user) == RoleCode.FACULTY.value:
                 if issue.status == "OPEN":
                     issue.status = "IN_PROGRESS"
+
+            if self._role(current_user) != RoleCode.STUDENT.value:
+                StudentNotificationService.notify_student_ids(
+                    self.db,
+                    [issue.student_id],
+                    module_slug="report-issue",
+                    notification_type="REPLY",
+                    title=f"Reply on issue: {issue.subject}",
+                    message=message_text.strip()[:180],
+                    reference_id=message.id,
+                    reference_type="ISSUE_MESSAGE",
+                    exclude_user_id=current_user.id,
+                )
 
             self.db.commit()
             self.db.refresh(message)
@@ -411,7 +440,21 @@ class StudentIssueService:
         )
 
         try:
+            previous_status = issue.status
             issue.status = new_status
+
+            if previous_status != new_status:
+                StudentNotificationService.notify_student_ids(
+                    self.db,
+                    [issue.student_id],
+                    module_slug="report-issue",
+                    notification_type="STATUS_UPDATE",
+                    title=f"Issue status updated: {issue.subject}",
+                    message=f"Issue status changed to {new_status}.",
+                    reference_id=issue.id,
+                    reference_type=f"ISSUE_STATUS:{new_status}",
+                    exclude_user_id=current_user.id,
+                )
 
             self.db.commit()
             self.db.refresh(issue)

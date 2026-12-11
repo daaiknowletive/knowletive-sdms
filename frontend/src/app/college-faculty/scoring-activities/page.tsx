@@ -171,10 +171,10 @@ export default async function ScoringActivitiesPage({
     if (selectedBatch) query.set("batch_id", selectedBatch);
     if (selectedPeriod) query.set("period_id", selectedPeriod);
 
-    const periodResponse = await fetchBackend(
-      `/scoring/periods?${query.toString()}`,
-      token
-    );
+    const [periodResponse, scoreResponse] = await Promise.all([
+      fetchBackend(`/scoring/periods?${query.toString()}`, token),
+      fetchBackend(`/scoring/scores?${query.toString()}&status=PUBLISHED`, token),
+    ]);
 
     if (!periodResponse.ok) {
       throw new Error("Unable to load scoring periods.");
@@ -182,11 +182,6 @@ export default async function ScoringActivitiesPage({
 
     const periodData = await periodResponse.json();
     periods = periodData.items ?? [];
-
-    const scoreResponse = await fetchBackend(
-      `/scoring/scores?${query.toString()}&status=PUBLISHED`,
-      token
-    );
 
     if (!scoreResponse.ok) {
       throw new Error("Unable to load published student scores.");

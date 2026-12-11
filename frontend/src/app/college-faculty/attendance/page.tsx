@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import CollegeFacultySidebar from "@/components/college-faculty/CollegeFacultySidebar";
-import * as XLSX from "xlsx-js-style";
+import type { WorkSheet } from "xlsx-js-style";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
 
@@ -583,35 +583,51 @@ export default function CollegeFacultyAttendancePage() {
       setHistory(sessions);
       setHistoryTotal(Number(data.total || 0));
 
-      // Resolve student names for each historical batch/date using the
-      // existing read-only batch-students endpoint.
-      const studentResults = await Promise.all(
-        sessions.map(async (item) => {
-          try {
-            const params = new URLSearchParams({
-              attendance_date: item.attendance_date,
-            });
-            const response = await fetch(
-              `/api/admin/attendance/batches/${encodeURIComponent(item.batch_id)}/students?${params}`,
-              { cache: "no-store" }
-            );
-            if (!response.ok) return [item.id, {}] as const;
+      // Resolve student names once per unique (batch_id, attendance_date) pair
+      // rather than repeating identical HTTP calls per session.
+      const uniqueBatchDates = new Map<
+        string,
+        { batch_id: string; attendance_date: string }
+      >();
+      sessions.forEach((item) => {
+        const key = `${item.batch_id}::${item.attendance_date}`;
+        if (!uniqueBatchDates.has(key)) {
+          uniqueBatchDates.set(key, {
+            batch_id: item.batch_id,
+            attendance_date: item.attendance_date,
+          });
+        }
+      });
 
-            const rows: Student[] = await response.json();
-            const byId: Record<string, Student> = {};
-            (Array.isArray(rows) ? rows : []).forEach((student) => {
-              byId[student.id] = student;
-            });
-            return [item.id, byId] as const;
-          } catch {
-            return [item.id, {}] as const;
+      const batchDateEntries = await Promise.all(
+        Array.from(uniqueBatchDates.entries()).map(
+          async ([key, { batch_id, attendance_date }]) => {
+            try {
+              const queryParams = new URLSearchParams({ attendance_date });
+              const res = await fetch(
+                `/api/admin/attendance/batches/${encodeURIComponent(batch_id)}/students?${queryParams}`,
+                { cache: "no-store" }
+              );
+              if (!res.ok) return [key, {}] as const;
+
+              const rows: Student[] = await res.json();
+              const byId: Record<string, Student> = {};
+              (Array.isArray(rows) ? rows : []).forEach((student) => {
+                byId[student.id] = student;
+              });
+              return [key, byId] as const;
+            } catch {
+              return [key, {}] as const;
+            }
           }
-        })
+        )
       );
 
+      const byBatchDate = new Map(batchDateEntries);
       const lookup: Record<string, Record<string, Student>> = {};
-      studentResults.forEach(([sessionId, studentsById]) => {
-        lookup[sessionId] = studentsById;
+      sessions.forEach((item) => {
+        const key = `${item.batch_id}::${item.attendance_date}`;
+        lookup[item.id] = byBatchDate.get(key) || {};
       });
       setHistoryStudents(lookup);
     } catch (err) {
@@ -707,7 +723,7 @@ export default function CollegeFacultyAttendancePage() {
     void loadHistory();
   }, [loadHistory]);
 
-  function exportAttendanceWorkbook() {
+  async function exportAttendanceWorkbook() {
     if (history.length === 0) return;
 
     type ExportRow = {
@@ -786,10 +802,11 @@ export default function CollegeFacultyAttendancePage() {
       };
     };
 
+    const XLSX = await import("xlsx-js-style");
     const workbook = XLSX.utils.book_new();
 
     const applyReportStyles = (
-      sheet: XLSX.WorkSheet,
+      sheet: WorkSheet,
       titleRows: number[],
       subtitleRows: number[],
       headerRows: number[],
@@ -855,7 +872,7 @@ export default function CollegeFacultyAttendancePage() {
       ? batchNames.get(selectedBatch) || "Selected batch"
       : "All authorized batches";
 
-    const setupPrint = (sheet: XLSX.WorkSheet, orientation: "landscape" | "portrait") => {
+    const setupPrint = (sheet: WorkSheet, orientation: "landscape" | "portrait") => {
       sheet["!pageSetup"] = {
         orientation,
         paperSize: 9,

@@ -1112,7 +1112,8 @@ export default function CommunityFeed({ role }: { role: Role }) {
                                 src={`/api/community/attachments/${attachment.id}/preview`}
                                 alt={attachment.original_filename}
                                 loading="lazy"
-                                className="block h-auto max-h-[720px] w-full object-contain"
+                                decoding="async"
+                                className="block h-auto max-h-[720px] min-h-[180px] w-full bg-slate-100 object-contain"
                               />
                               <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2">
                                 <span className="min-w-0 truncate text-xs text-slate-600">

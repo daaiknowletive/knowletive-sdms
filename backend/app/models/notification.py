@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
@@ -81,6 +82,18 @@ class Notification(Base):
         index=True,
     )
 
+    student_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    module_slug = Column(String(50), nullable=True, index=True)
+    notification_type = Column(String(50), nullable=True)
+    reference_id = Column(UUID(as_uuid=True), nullable=True)
+    reference_type = Column(String(50), nullable=True)
+
     # Existing announcement notification support
     announcement_id = Column(
         UUID(as_uuid=True),
@@ -125,4 +138,34 @@ Index(
     Notification.user_id,
     Notification.is_read,
     Notification.created_at,
+)
+
+Index(
+    "ix_notifications_student_module_read",
+    Notification.student_id,
+    Notification.module_slug,
+    Notification.is_read,
+)
+
+Index(
+    "ix_notifications_is_read",
+    Notification.is_read,
+)
+
+Index(
+    "ix_notifications_created_at",
+    Notification.created_at,
+)
+
+Index(
+    "uq_notifications_student_event",
+    Notification.user_id,
+    Notification.module_slug,
+    Notification.notification_type,
+    Notification.reference_type,
+    Notification.reference_id,
+    unique=True,
+    postgresql_where=text(
+        "module_slug IS NOT NULL AND reference_id IS NOT NULL"
+    ),
 )

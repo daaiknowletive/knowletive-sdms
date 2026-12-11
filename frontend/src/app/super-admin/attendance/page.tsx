@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import * as XLSX from "xlsx-js-style";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
 
@@ -855,29 +854,36 @@ export default function AttendanceManagementPage() {
     halfDay: records.filter((record) => record.status === "HALF_DAY").length,
   });
 
-  // Overall attendance graph (built from the history sessions loaded below)
-  const trendPoints = [...historyItems]
-    .sort((a, b) => a.attendance_date.localeCompare(b.attendance_date))
-    .map((item) => {
-      const c = historyStatusCounts(item.records || []);
-      const total = c.present + c.absent + c.late + c.halfDay;
+  // Overall attendance graph (memoized from loaded history sessions)
+  const { trendPoints, studentAttendanceSummary } = useMemo(() => {
+    const batchNameMap = new Map(batches.map((b) => [b.id, b.name]));
+    const countStatus = (records: AttendanceRecord[]) => ({
+      present: records.filter((r) => r.status === "PRESENT").length,
+      absent: records.filter((r) => r.status === "ABSENT").length,
+      late: records.filter((r) => r.status === "LATE").length,
+      halfDay: records.filter((r) => r.status === "HALF_DAY").length,
+    });
 
-      return {
-        id: item.id,
-        date: item.attendance_date,
-        batch: historyBatchName(item.batch_id),
-        total,
-        ...c,
-        rate:
-          total > 0
-            ? ((c.present + c.late + c.halfDay * 0.5) / total) * 100
-            : 0,
-      };
-    })
-    .filter((point) => point.total > 0);
+    const points = [...historyItems]
+      .sort((a, b) => a.attendance_date.localeCompare(b.attendance_date))
+      .map((item) => {
+        const c = countStatus(item.records || []);
+        const total = c.present + c.absent + c.late + c.halfDay;
 
-  // Student-wise attendance summary for the sessions currently loaded by the history filters.
-  const studentAttendanceSummary = (() => {
+        return {
+          id: item.id,
+          date: item.attendance_date,
+          batch: batchNameMap.get(item.batch_id) || item.batch_id,
+          total,
+          ...c,
+          rate:
+            total > 0
+              ? ((c.present + c.late + c.halfDay * 0.5) / total) * 100
+              : 0,
+        };
+      })
+      .filter((point) => point.total > 0);
+
     const summary = new Map<string, {
       studentId: string;
       name: string;
@@ -916,7 +922,7 @@ export default function AttendanceManagementPage() {
       });
     });
 
-    return Array.from(summary.values())
+    const summaryList = Array.from(summary.values())
       .map((student) => ({
         ...student,
         percentage: student.total > 0
@@ -924,7 +930,9 @@ export default function AttendanceManagementPage() {
           : 0,
       }))
       .sort((a, b) => b.percentage - a.percentage || a.name.localeCompare(b.name));
-  })();
+
+    return { trendPoints: points, studentAttendanceSummary: summaryList };
+  }, [historyItems, batches]);
 
   const chartW = 640;
   const chartH = 220;
@@ -1038,6 +1046,7 @@ export default function AttendanceManagementPage() {
         return;
       }
 
+      const XLSX = await import("xlsx-js-style");
       const workbook = XLSX.utils.book_new();
       const sortedRecords = [...allRecords].sort((a, b) =>
         a.session.attendance_date.localeCompare(b.session.attendance_date) ||

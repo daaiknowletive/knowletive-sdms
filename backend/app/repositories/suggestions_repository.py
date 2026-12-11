@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.suggestions import Suggestion
 
@@ -42,7 +42,10 @@ class SuggestionsRepository:
         total = query.count()
 
         items = (
-            query
+            query.options(
+                joinedload(Suggestion.submitted_by),
+                joinedload(Suggestion.replied_by),
+            )
             .order_by(Suggestion.created_at.desc())
             .offset(offset)
             .limit(limit)
@@ -71,7 +74,10 @@ class SuggestionsRepository:
         total = query.count()
 
         items = (
-            query
+            query.options(
+                joinedload(Suggestion.submitted_by),
+                joinedload(Suggestion.replied_by),
+            )
             .order_by(Suggestion.created_at.desc())
             .offset(offset)
             .limit(limit)

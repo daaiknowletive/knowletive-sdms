@@ -64,8 +64,8 @@ export default function SuperAdminCommunicationPage() {
       const result = data as ConversationListResponse;
       setConversations(result.items || []);
 
-      if (!selectedId && result.items?.length) {
-        setSelectedId(result.items[0].id);
+      if (result.items?.length) {
+        setSelectedId((prev) => prev || result.items[0].id);
       }
 
       setError("");
@@ -76,7 +76,7 @@ export default function SuperAdminCommunicationPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, []);
 
   const loadConversation = useCallback(async (id: string) => {
     try {
@@ -103,7 +103,9 @@ export default function SuperAdminCommunicationPage() {
   useEffect(() => {
     void loadConversations();
     const timer = window.setInterval(() => {
-      void loadConversations();
+      if (document.visibilityState === "visible") {
+        void loadConversations();
+      }
     }, 10000);
 
     return () => window.clearInterval(timer);
@@ -118,7 +120,9 @@ export default function SuperAdminCommunicationPage() {
     void loadConversation(selectedId);
 
     const timer = window.setInterval(() => {
-      void loadConversation(selectedId);
+      if (document.visibilityState === "visible") {
+        void loadConversation(selectedId);
+      }
     }, 10000);
 
     return () => window.clearInterval(timer);

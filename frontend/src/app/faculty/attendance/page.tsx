@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import * as XLSX from "xlsx-js-style";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
 
@@ -1207,8 +1206,9 @@ export default function AttendanceManagementPage() {
   });
 
   // Student-wise overall attendance across all sessions matching the
-  // currently selected history filters (not just the visible page).
-  const overallStudentAttendance = (() => {
+  // currently selected history filters (memoized so typing/toggling never resorts all rows).
+  const overallStudentAttendance = useMemo(() => {
+    const batchNameMap = new Map(batches.map((b) => [b.id, b.name]));
     const summary = new Map<
       string,
       {
@@ -1245,7 +1245,7 @@ export default function AttendanceManagementPage() {
         };
 
         current.total += 1;
-        current.batches.add(historyBatchName(item.batch_id));
+        current.batches.add(batchNameMap.get(item.batch_id) || item.batch_id);
 
         if (record.status === "PRESENT") current.present += 1;
         if (record.status === "ABSENT") current.absent += 1;
@@ -1267,7 +1267,7 @@ export default function AttendanceManagementPage() {
             : 0,
       }))
       .sort((a, b) => b.percentage - a.percentage);
-  })();
+  }, [overviewItems, batches]);
 
   // --------------------------------------------------
   // UI
@@ -1327,6 +1327,7 @@ export default function AttendanceManagementPage() {
         return;
       }
 
+      const XLSX = await import("xlsx-js-style");
       const workbook = XLSX.utils.book_new();
       const sortedRecords = [...allRecords].sort((a, b) =>
         a.session.attendance_date.localeCompare(b.session.attendance_date) ||

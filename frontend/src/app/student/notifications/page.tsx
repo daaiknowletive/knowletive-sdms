@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useStudentNotificationsOptional } from "@/components/student/StudentNotificationProvider";
 
 interface Notification {
   id: number;
@@ -207,6 +208,7 @@ function Icon({
 }
 
 export default function StudentNotificationsPage() {
+  const studentNotifications = useStudentNotificationsOptional();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [total, setTotal] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -267,6 +269,7 @@ export default function StudentNotificationsPage() {
       }
 
       await fetchNotifications();
+      await studentNotifications?.refreshNotifications();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -285,6 +288,7 @@ export default function StudentNotificationsPage() {
       }
 
       await fetchNotifications();
+      await studentNotifications?.refreshNotifications();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -304,43 +308,62 @@ export default function StudentNotificationsPage() {
 
   const readCount = Math.max(total - unreadCount, 0);
 
-  const query = search.trim().toLowerCase();
+  const { query, visible, groups, unreadTabCount, readTabCount } = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    let unread = 0;
+    let read = 0;
 
-  const visible = notifications.filter((item) => {
-    const matchesFilter =
-      filter === "unread"
-        ? !item.is_read
-        : filter === "read"
-          ? item.is_read
-          : true;
+    const filtered: Notification[] = [];
+    for (const item of notifications) {
+      if (item.is_read) read += 1;
+      else unread += 1;
 
-    const matchesSearch =
-      !query ||
-      item.title.toLowerCase().includes(query) ||
-      item.message.toLowerCase().includes(query);
+      const matchesFilter =
+        filter === "unread"
+          ? !item.is_read
+          : filter === "read"
+            ? item.is_read
+            : true;
 
-    return matchesFilter && matchesSearch;
-  });
+      if (!matchesFilter) continue;
 
-  const groups = visible.reduce<{ label: string; items: Notification[] }[]>(
-    (acc, item) => {
-      const date = new Date(item.created_at);
-      const label = Number.isNaN(date.getTime())
-        ? "Earlier"
-        : date.toLocaleDateString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          });
-      const last = acc[acc.length - 1];
+      if (
+        !query ||
+        item.title.toLowerCase().includes(query) ||
+        item.message.toLowerCase().includes(query)
+      ) {
+        filtered.push(item);
+      }
+    }
 
-      if (last && last.label === label) last.items.push(item);
-      else acc.push({ label, items: [item] });
+    const grouped = filtered.reduce<{ label: string; items: Notification[] }[]>(
+      (acc, item) => {
+        const date = new Date(item.created_at);
+        const label = Number.isNaN(date.getTime())
+          ? "Earlier"
+          : date.toLocaleDateString("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            });
+        const last = acc[acc.length - 1];
 
-      return acc;
-    },
-    []
-  );
+        if (last && last.label === label) last.items.push(item);
+        else acc.push({ label, items: [item] });
+
+        return acc;
+      },
+      []
+    );
+
+    return {
+      query,
+      visible: filtered,
+      groups: grouped,
+      unreadTabCount: unread,
+      readTabCount: read,
+    };
+  }, [notifications, filter, search]);
 
   const readPercent = total > 0 ? ((total - unreadCount) / total) * 100 : 0;
 
@@ -349,12 +372,12 @@ export default function StudentNotificationsPage() {
     {
       key: "unread",
       label: "Unread",
-      count: notifications.filter((item) => !item.is_read).length,
+      count: unreadTabCount,
     },
     {
       key: "read",
       label: "Read",
-      count: notifications.filter((item) => item.is_read).length,
+      count: readTabCount,
     },
   ];
 

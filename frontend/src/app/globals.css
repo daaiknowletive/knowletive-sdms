@@ -130,6 +130,25 @@ select:disabled {
   50% { box-shadow: 0 0 0 22px rgba(125, 211, 252, 0), 0 20px 50px -14px rgba(0, 0, 0, 0.35); }
 }
 
+@keyframes kBadgeIn {
+  from { opacity: 0; transform: scale(0.75); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes kBadgePulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50% { transform: scale(1.1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+.k-badge-in {
+  animation: kBadgeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.k-badge-pulse {
+  animation: kBadgePulse 0.65s ease-out 2;
+}
+
 .reveal {
   opacity: 0;
   animation: fadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;

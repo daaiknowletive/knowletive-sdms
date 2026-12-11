@@ -44,7 +44,7 @@ async function proxy(
   try {
     const body = ["GET", "HEAD"].includes(request.method)
       ? undefined
-      : await request.arrayBuffer();
+      : Buffer.from(await request.arrayBuffer());
 
     const response = await fetch(target, {
       method: request.method,

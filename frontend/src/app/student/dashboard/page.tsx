@@ -3,6 +3,10 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import NotificationBell from "@/components/notifications/NotificationBell";
+import {
+  StudentMobileNav,
+  StudentSidebar,
+} from "@/components/student/StudentSidebar";
 
 export const instant = false;
 
@@ -432,19 +436,7 @@ export default async function StudentDashboard() {
     },
   ];
 
-  const navigation: { label: string; href: string; icon: IconName }[] = [
-    { label: "Dashboard", href: "/student/dashboard", icon: "dashboard" },
-    { label: "Daily Learning Tracker", href: "/student/tracker", icon: "clock" },
-    { label: "Study Materials", href: "/student/study-materials", icon: "book" },
-    { label: "Spoken English", href: "/student/spoken-english", icon: "mic" },
-    { label: "Academic Scoring", href: "/student/scoring", icon: "chart" },
-    { label: "Project Development", href: "/student/projects", icon: "target" },
-    { label: "Report an Issue", href: "/student/issues", icon: "alert" },
-    { label: "Faculty Communication", href: "/student/communication", icon: "message" },
-    { label: "My Submissions & Feedback", href: "/student/submissions", icon: "filetext" },
-    { label: "Notifications & Announcements", href: "/student/notifications", icon: "bell" },
-    { label: "Community Feed", href: "/student/community", icon: "community" },
-  ];
+  const fullName = currentUser.full_name;
 
   const metrics: {
     title: string;
@@ -493,107 +485,7 @@ export default async function StudentDashboard() {
 
       <div className="flex min-h-screen">
         {/* DESKTOP SIDEBAR */}
-        <aside className="relative hidden w-[286px] shrink-0 flex-col self-start overflow-hidden bg-gradient-to-b from-[#0b1f3f] via-[#0f2a52] to-[#0a1a35] text-white lg:sticky lg:top-0 lg:flex lg:h-screen">
-          {/* soft glow */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-blue-500/25 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-28 -right-24 h-64 w-64 rounded-full bg-sky-400/15 blur-3xl"
-          />
-
-          {/* BRANDING */}
-          <div className="relative flex min-h-[92px] shrink-0 items-center gap-3.5 border-b border-white/10 px-6">
-            <div className="shrink-0 rounded-[14px] shadow-lg shadow-blue-950/40 ring-1 ring-white/20">
-              <BrandMark />
-            </div>
-
-            <div className="min-w-0">
-              <div
-                className={`${BRAND_FONT} text-[22px] font-bold leading-none tracking-[-0.06em] text-white`}
-              >
-                know<span className="text-sky-300">letive</span>
-              </div>
-
-              <div className="mt-2 text-[8.5px] font-bold leading-[14px] tracking-[0.2em] text-blue-200/90">
-                STUDENT DEVELOPMENT
-                <br />
-                &amp; MANAGEMENT SYSTEM
-              </div>
-            </div>
-          </div>
-
-          <div className="relative flex-1 overflow-y-auto pb-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
-            <div className="px-6 pb-3 pt-7 text-[10px] font-bold tracking-[0.2em] text-blue-200/70">
-              STUDENT PORTAL
-            </div>
-
-            <nav aria-label="Main navigation" className="space-y-1 px-3">
-              {navigation.map((item) => {
-                const isActive = item.label === "Dashboard";
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={[
-                      "group relative flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2",
-                      "text-left text-[13px] font-medium transition-all duration-200",
-                      isActive
-                        ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-lg shadow-blue-950/40 ring-1 ring-white/10 before:absolute before:-left-3 before:top-1/2 before:h-6 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-sky-300"
-                        : "text-slate-300 hover:bg-white/[0.08] hover:text-white",
-                    ].join(" ")}
-                  >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                        isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-white/[0.06] text-slate-400 group-hover:bg-white/10 group-hover:text-white"
-                      }`}
-                    >
-                      <Icon name={item.icon} />
-                    </span>
-
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-
-                    {isActive ? (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" />
-                    ) : (
-                      <Icon
-                        name="arrow"
-                        className="h-4 w-4 shrink-0 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-60"
-                      />
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* SIDEBAR FOOTER */}
-          <div className="relative shrink-0 border-t border-white/10 bg-black/15 px-6 py-5">
-            <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-400 to-blue-600 text-sm font-bold ring-2 ring-white/20">
-                {initial}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-semibold">
-                  {currentUser.full_name}
-                </div>
-                <div className="mt-0.5 text-[10px] font-bold tracking-[0.14em] text-sky-300">
-                  STUDENT
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 text-[10px] font-semibold tracking-[0.16em] text-blue-200/70">
-              LEARN · GROW · ACHIEVE
-            </div>
-          </div>
-        </aside>
+        <StudentSidebar fullName={fullName} initial={initial} />
 
         {/* MAIN CONTENT */}
         <section className="min-w-0 flex-1">
@@ -645,29 +537,7 @@ export default async function StudentDashboard() {
             </div>
 
             {/* MOBILE NAV */}
-            <nav
-              aria-label="Student navigation"
-              className="flex gap-2 overflow-x-auto border-t border-slate-100 px-4 py-2.5 lg:hidden"
-            >
-              {navigation.map((item) => {
-                const isActive = item.label === "Dashboard";
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md shadow-blue-600/25"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-                    }`}
-                  >
-                    <Icon name={item.icon} className="h-3.5 w-3.5" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+            <StudentMobileNav />
           </header>
 
           {/* DASHBOARD BODY */}

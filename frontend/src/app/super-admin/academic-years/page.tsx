@@ -58,7 +58,15 @@ export default function AcademicYearManagementPage() {
   const [totalPages, setTotalPages] = useState(0);
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [currentFilter, setCurrentFilter] = useState("all");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const [modal, setModal] = useState<ModalMode>(null);
   const [selectedYear, setSelectedYear] = useState<AcademicYear | null>(null);
@@ -90,8 +98,8 @@ export default function AcademicYearManagementPage() {
         page_size: String(PAGE_SIZE),
       });
 
-      if (search.trim()) {
-        params.set("search", search.trim());
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
       }
 
       if (currentFilter !== "all") {
@@ -125,7 +133,7 @@ export default function AcademicYearManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, currentFilter]);
+  }, [page, debouncedSearch, currentFilter]);
 
   useEffect(() => {
     fetchAcademicYears();

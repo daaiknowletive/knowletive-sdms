@@ -3,7 +3,7 @@ from datetime import date
 from uuid import UUID
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.identity import User
 from app.models.people import (
@@ -175,6 +175,12 @@ class CommunicationRepository:
     def list_student_conversations(self, student_id: UUID):
         return (
             self.db.query(CommunicationConversation)
+            .options(
+                joinedload(CommunicationConversation.student).joinedload(
+                    Student.user
+                ),
+                joinedload(CommunicationConversation.batch),
+            )
             .filter(CommunicationConversation.student_id == student_id)
             .order_by(CommunicationConversation.updated_at.desc())
             .all()
@@ -185,6 +191,12 @@ class CommunicationRepository:
 
         return (
             self.db.query(CommunicationConversation)
+            .options(
+                joinedload(CommunicationConversation.student).joinedload(
+                    Student.user
+                ),
+                joinedload(CommunicationConversation.batch),
+            )
             .join(
                 FacultyBatchAssignment,
                 FacultyBatchAssignment.batch_id
@@ -226,6 +238,12 @@ class CommunicationRepository:
     def list_all_conversations(self):
         return (
             self.db.query(CommunicationConversation)
+            .options(
+                joinedload(CommunicationConversation.student).joinedload(
+                    Student.user
+                ),
+                joinedload(CommunicationConversation.batch),
+            )
             .order_by(CommunicationConversation.updated_at.desc())
             .all()
         )
@@ -314,3 +332,125 @@ class CommunicationRepository:
         )
 
         return [row[0] for row in rows]
+
+    def get_assigned_faculty_users_by_batches(
+        self, batch_ids: list[UUID]
+    ) -> dict[UUID, list[tuple[UUID, str]]]:
+        """Batch-fetch active assigned faculty (user_id, full_name) keyed by batch_id."""
+        if not batch_ids:
+            return {}
+        today = date.today()
+        rows = (
+            self.db.query(
+                FacultyBatchAssignment.batch_id,
+                Faculty.user_id,
+                User.full_name,
+            )
+            .join(Faculty, Faculty.id == FacultyBatchAssignment.faculty_id)
+            .join(User, User.id == Faculty.user_id)
+            .filter(
+                FacultyBatchAssignment.batch_id.in_(batch_ids),
+                FacultyBatchAssignment.is_active.is_(True),
+                Faculty.is_active.is_(True),
+                User.is_active.is_(True),
+                (
+                    FacultyBatchAssignment.assigned_from.is_(None)
+                    | (FacultyBatchAssignment.assigned_from <= today)
+                ),
+                (
+                    FacultyBatchAssignment.assigned_until.is_(None)
+                    | (FacultyBatchAssignment.assigned_until >= today)
+                ),
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+        by_batch: dict[UUID, list[tuple[UUID, str]]] = {}
+        for batch_id, user_id, full_name in rows:
+            by_batch.setdefault(batch_id, []).append((user_id, full_name))
+        return by_batch
+
+    def get_participant_reads_for_conversations(
+        self, conversation_ids: list[UUID]
+    ) -> dict[tuple[UUID, UUID], CommunicationParticipantRead]:
+        """Batch-fetch existing participant read states keyed by (conversation_id, user_id)."""
+        if not conversation_ids:
+            return {}
+        rows = (
+            self.db.query(CommunicationParticipantRead)
+            .filter(
+                CommunicationParticipantRead.conversation_id.in_(
+                    conversation_ids
+                )
+            )
+            .all()
+        )
+        return {(row.conversation_id, row.user_id): row for row in rows}
+
+    def get_last_messages_map(
+        self, conversation_ids: list[UUID]
+    ) -> dict[UUID, CommunicationMessage]:
+        """Batch-fetch the latest message per conversation using a window subquery."""
+        if not conversation_ids:
+            return {}
+        ranked = (
+            self.db.query(
+                CommunicationMessage.id.label("msg_id"),
+                func.row_number()
+                .over(
+                    partition_by=CommunicationMessage.conversation_id,
+                    order_by=CommunicationMessage.created_at.desc(),
+                )
+                .label("rn"),
+            )
+            .filter(
+                CommunicationMessage.conversation_id.in_(conversation_ids)
+            )
+            .subquery()
+        )
+        rows = (
+            self.db.query(CommunicationMessage)
+            .join(ranked, CommunicationMessage.id == ranked.c.msg_id)
+            .filter(ranked.c.rn == 1)
+            .all()
+        )
+        return {row.conversation_id: row for row in rows}
+
+    def get_unread_counts_map(
+        self,
+        conversation_ids: list[UUID],
+        user_id: UUID,
+        last_read_by_conv: dict[UUID, object],
+    ) -> dict[UUID, int]:
+        """Batch-compute unread message counts across conversations in a single SQL query."""
+        if not conversation_ids:
+            return {}
+        from sqlalchemy import case, or_
+
+        # Build per-conversation cutoff filter via CASE or fetch unread counts grouped cleanly.
+        per_conv_conditions = []
+        for conv_id in conversation_ids:
+            cutoff = last_read_by_conv.get(conv_id)
+            if cutoff is None:
+                per_conv_conditions.append(
+                    CommunicationMessage.conversation_id == conv_id
+                )
+            else:
+                per_conv_conditions.append(
+                    (CommunicationMessage.conversation_id == conv_id)
+                    & (CommunicationMessage.created_at > cutoff)
+                )
+
+        rows = (
+            self.db.query(
+                CommunicationMessage.conversation_id,
+                func.count(CommunicationMessage.id),
+            )
+            .filter(
+                CommunicationMessage.sender_id != user_id,
+                or_(*per_conv_conditions),
+            )
+            .group_by(CommunicationMessage.conversation_id)
+            .all()
+        )
+        return {conv_id: count for conv_id, count in rows}

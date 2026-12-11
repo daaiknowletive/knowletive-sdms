@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import * as XLSX from "xlsx-js-style";
+import type { WorkSheet } from "xlsx-js-style";
 
 type TrackerTask = {
   id: string;
@@ -153,6 +153,7 @@ export default function FacultyTrackerPage() {
         throw new Error("There are no student reviews available to export.");
       }
 
+      const XLSX = await import("xlsx-js-style");
       const workbook = XLSX.utils.book_new();
 
       const headerStyle = {
@@ -177,7 +178,7 @@ export default function FacultyTrackerPage() {
         },
       };
 
-      const formatSheet = (sheet: XLSX.WorkSheet, headerRow = 0) => {
+      const formatSheet = (sheet: WorkSheet, headerRow = 0) => {
         const range = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
         for (let column = range.s.c; column <= range.e.c; column += 1) {
           const address = XLSX.utils.encode_cell({ r: headerRow, c: column });

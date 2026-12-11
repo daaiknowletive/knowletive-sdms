@@ -3,7 +3,7 @@ from datetime import date
 from uuid import UUID
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.models.identity import User
 from app.models.student_issues import StudentIssue, StudentIssueMessage
 
@@ -89,13 +89,52 @@ class StudentIssueRepository:
         total = query.count()
 
         items = (
-            query.order_by(StudentIssue.created_at.desc())
+            query.options(
+                joinedload(StudentIssue.student).joinedload(Student.user),
+                joinedload(StudentIssue.batch),
+            )
+            .order_by(StudentIssue.created_at.desc())
             .offset(offset)
             .limit(limit)
             .all()
         )
 
         return items, total
+
+    def get_faculty_names_for_batches(
+        self, batch_ids: list[UUID]
+    ) -> dict[UUID, list[str]]:
+        """Batch-fetch active assigned faculty names keyed by batch_id."""
+        if not batch_ids:
+            return {}
+        today = date.today()
+        rows = (
+            self.db.query(
+                FacultyBatchAssignment.batch_id,
+                User.full_name,
+            )
+            .join(Faculty, Faculty.id == FacultyBatchAssignment.faculty_id)
+            .join(User, Faculty.user_id == User.id)
+            .filter(
+                FacultyBatchAssignment.batch_id.in_(batch_ids),
+                FacultyBatchAssignment.is_active.is_(True),
+                Faculty.is_active.is_(True),
+                (
+                    FacultyBatchAssignment.assigned_from.is_(None)
+                    | (FacultyBatchAssignment.assigned_from <= today)
+                ),
+                (
+                    FacultyBatchAssignment.assigned_until.is_(None)
+                    | (FacultyBatchAssignment.assigned_until >= today)
+                ),
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+        by_batch: dict[UUID, list[str]] = {}
+        for batch_id, full_name in rows:
+            by_batch.setdefault(batch_id, []).append(full_name)
+        return by_batch
 
     def get_faculty_names_for_batch(self, batch_id: UUID) -> list[str]:
         today = date.today()
@@ -185,7 +224,11 @@ class StudentIssueRepository:
         total = query.count()
 
         items = (
-            query.order_by(StudentIssue.created_at.desc())
+            query.options(
+                joinedload(StudentIssue.student).joinedload(Student.user),
+                joinedload(StudentIssue.batch),
+            )
+            .order_by(StudentIssue.created_at.desc())
             .offset(offset)
             .limit(limit)
             .all()
@@ -207,7 +250,11 @@ class StudentIssueRepository:
         total = query.count()
 
         items = (
-            query.order_by(StudentIssue.created_at.desc())
+            query.options(
+                joinedload(StudentIssue.student).joinedload(Student.user),
+                joinedload(StudentIssue.batch),
+            )
+            .order_by(StudentIssue.created_at.desc())
             .offset(offset)
             .limit(limit)
             .all()

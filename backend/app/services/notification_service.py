@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.roles import RoleCode
 from app.models.identity import User
 from app.models.notification import Announcement, Notification
+from app.models.people import Student
 from app.repositories.notification_repository import NotificationRepository
 
 
@@ -143,10 +144,44 @@ class NotificationService:
 
             self.db.flush()
 
+            recipient_ids = [user.id for user in recipients]
+            student_by_user = {}
+            if recipient_ids:
+                student_rows = (
+                    self.db.query(Student.user_id, Student.id)
+                    .filter(
+                        Student.user_id.in_(recipient_ids),
+                        Student.status == "ACTIVE",
+                    )
+                    .all()
+                )
+                student_by_user = {uid: sid for uid, sid in student_rows}
+
             notifications = [
                 Notification(
                     user_id=user.id,
+                    student_id=student_by_user.get(user.id),
                     announcement_id=announcement.id,
+                    module_slug=(
+                        "announcements"
+                        if user.id in student_by_user
+                        else None
+                    ),
+                    notification_type=(
+                        "ANNOUNCEMENT"
+                        if user.id in student_by_user
+                        else None
+                    ),
+                    reference_id=(
+                        announcement.id
+                        if user.id in student_by_user
+                        else None
+                    ),
+                    reference_type=(
+                        "ANNOUNCEMENT"
+                        if user.id in student_by_user
+                        else None
+                    ),
                     title=announcement.title,
                     message=announcement.message,
                     is_read=False,

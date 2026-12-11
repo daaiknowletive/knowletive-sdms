@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, get_user_permission_codes
 from app.db.session import get_db
 from app.models.identity import User
 from app.schemas.auth import TokenResponse, UserRead
@@ -23,9 +23,7 @@ def serialize_user(user: User) -> UserRead:
         is_active=user.is_active,
         is_verified=user.is_verified,
         role=user.role.code,
-        permissions=sorted(
-            permission.code for permission in user.role.permissions
-        ),
+        permissions=sorted(get_user_permission_codes(user)),
     )
 
 

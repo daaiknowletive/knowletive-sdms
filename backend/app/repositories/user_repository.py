@@ -27,6 +27,15 @@ class UserRepository:
         )
         return self.db.scalar(statement)
 
+    def get_by_id_with_role(self, user_id: UUID) -> User | None:
+        """Fetch user with role in a single JOIN query (permissions loaded via TTL cache)."""
+        statement = (
+            select(User)
+            .where(User.id == user_id)
+            .options(joinedload(User.role))
+        )
+        return self.db.scalar(statement)
+
     def list_users(
         self,
         offset: int = 0,

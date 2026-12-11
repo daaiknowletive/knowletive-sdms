@@ -1,7 +1,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.spoken_english import (
@@ -46,11 +46,26 @@ class SpokenEnglishRepository:
         difficulty: str | None = None,
         skip: int = 0,
         limit: int = 100,
+        batch_ids: list[UUID] | None = None,
+        include_global: bool = False,
     ) -> list[SpokenEnglishLesson]:
 
         stmt = select(SpokenEnglishLesson)
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            if include_global:
+                if batch_ids:
+                    stmt = stmt.where(
+                        or_(
+                            SpokenEnglishLesson.batch_id.in_(batch_ids),
+                            SpokenEnglishLesson.batch_id.is_(None),
+                        )
+                    )
+                else:
+                    stmt = stmt.where(SpokenEnglishLesson.batch_id.is_(None))
+            else:
+                stmt = stmt.where(SpokenEnglishLesson.batch_id.in_(batch_ids))
+        elif batch_id is not None:
             stmt = stmt.where(
                 SpokenEnglishLesson.batch_id == batch_id
             )
@@ -87,13 +102,28 @@ class SpokenEnglishRepository:
         status: str | None = None,
         lesson_type: str | None = None,
         difficulty: str | None = None,
+        batch_ids: list[UUID] | None = None,
+        include_global: bool = False,
     ) -> int:
 
         stmt = select(
             func.count(SpokenEnglishLesson.id)
         )
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            if include_global:
+                if batch_ids:
+                    stmt = stmt.where(
+                        or_(
+                            SpokenEnglishLesson.batch_id.in_(batch_ids),
+                            SpokenEnglishLesson.batch_id.is_(None),
+                        )
+                    )
+                else:
+                    stmt = stmt.where(SpokenEnglishLesson.batch_id.is_(None))
+            else:
+                stmt = stmt.where(SpokenEnglishLesson.batch_id.in_(batch_ids))
+        elif batch_id is not None:
             stmt = stmt.where(
                 SpokenEnglishLesson.batch_id == batch_id
             )
@@ -363,11 +393,16 @@ class SpokenEnglishRepository:
         assignment_type: str | None = None,
         skip: int = 0,
         limit: int = 100,
+        batch_ids: list[UUID] | None = None,
     ) -> list[SpokenEnglishAssignment]:
 
         stmt = select(SpokenEnglishAssignment)
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            stmt = stmt.where(
+                SpokenEnglishAssignment.batch_id.in_(batch_ids)
+            )
+        elif batch_id is not None:
             stmt = stmt.where(
                 SpokenEnglishAssignment.batch_id == batch_id
             )
@@ -404,13 +439,18 @@ class SpokenEnglishRepository:
         lesson_id: UUID | None = None,
         status: str | None = None,
         assignment_type: str | None = None,
+        batch_ids: list[UUID] | None = None,
     ) -> int:
 
         stmt = select(
             func.count(SpokenEnglishAssignment.id)
         )
 
-        if batch_id is not None:
+        if batch_ids is not None:
+            stmt = stmt.where(
+                SpokenEnglishAssignment.batch_id.in_(batch_ids)
+            )
+        elif batch_id is not None:
             stmt = stmt.where(
                 SpokenEnglishAssignment.batch_id == batch_id
             )

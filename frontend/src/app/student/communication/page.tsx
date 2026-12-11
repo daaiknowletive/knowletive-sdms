@@ -54,6 +54,7 @@ export default function StudentCommunicationPage() {
   const [success, setSuccess] = useState("");
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
 
   const loadConversation = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
@@ -61,15 +62,20 @@ export default function StudentCommunicationPage() {
     try {
       setError("");
 
-      const createResponse = await fetch("/api/communication/conversations", {
-        method: "POST",
-        cache: "no-store",
-      });
+      let targetId = conversationIdRef.current;
+      if (!targetId) {
+        const createResponse = await fetch("/api/communication/conversations", {
+          method: "POST",
+          cache: "no-store",
+        });
 
-      const created = await readResponse<Conversation>(createResponse);
+        const created = await readResponse<Conversation>(createResponse);
+        targetId = created.id;
+        conversationIdRef.current = targetId;
+      }
 
       const detailResponse = await fetch(
-        `/api/communication/conversations/${encodeURIComponent(created.id)}`,
+        `/api/communication/conversations/${encodeURIComponent(targetId)}`,
         { cache: "no-store" }
       );
 
@@ -90,7 +96,9 @@ export default function StudentCommunicationPage() {
     loadConversation(true);
 
     const interval = window.setInterval(() => {
-      loadConversation(false);
+      if (document.visibilityState === "visible") {
+        loadConversation(false);
+      }
     }, 10000);
 
     return () => window.clearInterval(interval);

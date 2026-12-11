@@ -187,55 +187,69 @@ class FacultyRepository:
             .all()
         )
 
+        if not authorized_batches:
+            return []
+
+        batch_ids = [batch.id for batch in authorized_batches]
+
+        faculty_rows = (
+            self.db.query(FacultyBatchAssignment.batch_id, Faculty)
+            .join(Faculty, FacultyBatchAssignment.faculty_id == Faculty.id)
+            .join(User, Faculty.user_id == User.id)
+            .options(joinedload(Faculty.user).joinedload(User.role))
+            .filter(
+                FacultyBatchAssignment.batch_id.in_(batch_ids),
+                FacultyBatchAssignment.is_active.is_(True),
+                (
+                    FacultyBatchAssignment.assigned_from.is_(None)
+                    | (FacultyBatchAssignment.assigned_from <= as_of)
+                ),
+                (
+                    FacultyBatchAssignment.assigned_until.is_(None)
+                    | (FacultyBatchAssignment.assigned_until >= as_of)
+                ),
+                Faculty.is_active.is_(True),
+                User.is_active.is_(True),
+            )
+            .order_by(User.full_name.asc())
+            .all()
+        )
+
+        faculty_by_batch: dict[UUID, list[Faculty]] = {}
+        seen_faculty: set[tuple[UUID, UUID]] = set()
+        for batch_id, fac in faculty_rows:
+            key = (batch_id, fac.id)
+            if key not in seen_faculty:
+                seen_faculty.add(key)
+                faculty_by_batch.setdefault(batch_id, []).append(fac)
+
+        student_rows = (
+            self.db.query(StudentEnrollment.batch_id, Student)
+            .join(Student, StudentEnrollment.student_id == Student.id)
+            .join(User, Student.user_id == User.id)
+            .options(joinedload(Student.user).joinedload(User.role))
+            .filter(
+                StudentEnrollment.batch_id.in_(batch_ids),
+                StudentEnrollment.status == "ACTIVE",
+                Student.status == "ACTIVE",
+                User.is_active.is_(True),
+            )
+            .order_by(User.full_name.asc())
+            .all()
+        )
+
+        students_by_batch: dict[UUID, list[Student]] = {}
+        seen_students: set[tuple[UUID, UUID]] = set()
+        for batch_id, stu in student_rows:
+            key = (batch_id, stu.id)
+            if key not in seen_students:
+                seen_students.add(key)
+                students_by_batch.setdefault(batch_id, []).append(stu)
+
         overview: list[dict] = []
-
         for batch in authorized_batches:
-            faculty_members = (
-                self.db.query(Faculty)
-                .join(User, Faculty.user_id == User.id)
-                .join(
-                    FacultyBatchAssignment,
-                    FacultyBatchAssignment.faculty_id == Faculty.id,
-                )
-                .options(joinedload(Faculty.user).joinedload(User.role))
-                .filter(
-                    FacultyBatchAssignment.batch_id == batch.id,
-                    FacultyBatchAssignment.is_active.is_(True),
-                    (
-                        FacultyBatchAssignment.assigned_from.is_(None)
-                        | (FacultyBatchAssignment.assigned_from <= as_of)
-                    ),
-                    (
-                        FacultyBatchAssignment.assigned_until.is_(None)
-                        | (FacultyBatchAssignment.assigned_until >= as_of)
-                    ),
-                    Faculty.is_active.is_(True),
-                    User.is_active.is_(True),
-                )
-                .distinct()
-                .order_by(User.full_name.asc())
-                .all()
-            )
-
-            students = (
-                self.db.query(Student)
-                .join(User, Student.user_id == User.id)
-                .join(
-                    StudentEnrollment,
-                    StudentEnrollment.student_id == Student.id,
-                )
-                .options(joinedload(Student.user).joinedload(User.role))
-                .filter(
-                    StudentEnrollment.batch_id == batch.id,
-                    StudentEnrollment.status == "ACTIVE",
-                    Student.status == "ACTIVE",
-                    User.is_active.is_(True),
-                )
-                .distinct()
-                .order_by(User.full_name.asc())
-                .all()
-            )
-
+            faculty_members = faculty_by_batch.get(batch.id, [])
+            students = students_by_batch.get(batch.id, [])
             overview.append(
                 {
                     "batch_id": batch.id,

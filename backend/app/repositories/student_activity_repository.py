@@ -663,6 +663,21 @@ class StudentActivityRepository:
             .all()
         )
 
+    def get_tracker_tasks_by_trackers(self, tracker_ids: list) -> dict:
+        """Batch-fetch tracker tasks keyed by tracker_id in one SQL query."""
+        if not tracker_ids:
+            return {}
+        rows = (
+            self.db.query(StudentTrackerTask)
+            .filter(StudentTrackerTask.tracker_id.in_(tracker_ids))
+            .order_by(StudentTrackerTask.created_at.asc())
+            .all()
+        )
+        by_tracker: dict = {}
+        for task in rows:
+            by_tracker.setdefault(task.tracker_id, []).append(task)
+        return by_tracker
+
     # ---------------------------------------------------------
     # ACTIVITY HISTORY
     # ---------------------------------------------------------

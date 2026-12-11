@@ -24,6 +24,7 @@ from app.models.scoring import (
     StudentScoreStatus,
 )
 from app.repositories.scoring_repository import ScoringRepository
+from app.services.student_notification_service import StudentNotificationService
 
 
 class ScoringService:
@@ -1020,6 +1021,19 @@ class ScoringService:
 
         try:
             score.status = StudentScoreStatus.PUBLISHED.value
+            self.db.flush()
+
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                [score.student_id],
+                module_slug="academic-scoring",
+                notification_type="GRADE",
+                title=f"Academic Score Published: {period.name}",
+                message=score.remarks or f"Your total score ({score.total_score}) has been published.",
+                reference_id=score.id,
+                reference_type="STUDENT_SCORE",
+                exclude_user_id=current_user.id,
+            )
 
             self.db.commit()
 

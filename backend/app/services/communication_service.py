@@ -14,6 +14,7 @@ from app.models.communication import (
 from app.repositories.communication_repository import (
     CommunicationRepository,
 )
+from app.services.student_notification_service import StudentNotificationService
 
 
 class CommunicationService:
@@ -357,24 +358,92 @@ class CommunicationService:
             )
 
         try:
-            result = []
+            if not conversations:
+                return {"items": [], "total": 0}
 
+            conv_ids = [c.id for c in conversations]
+            batch_ids = list({c.batch_id for c in conversations})
+
+            faculty_by_batch = (
+                self.repository.get_assigned_faculty_users_by_batches(batch_ids)
+            )
+            existing_reads = (
+                self.repository.get_participant_reads_for_conversations(
+                    conv_ids
+                )
+            )
+
+            created_reads = False
             for conversation in conversations:
-                self._ensure_participants(conversation)
+                expected_user_ids = {
+                    conversation.student.user_id,
+                    current_user.id,
+                    *(uid for uid, _ in faculty_by_batch.get(conversation.batch_id, [])),
+                }
+                for uid in expected_user_ids:
+                    if (conversation.id, uid) not in existing_reads:
+                        record = CommunicationParticipantRead(
+                            conversation_id=conversation.id,
+                            user_id=uid,
+                            last_read_at=None,
+                        )
+                        self.repository.add_participant_read(record)
+                        existing_reads[(conversation.id, uid)] = record
+                        created_reads = True
 
-                self._ensure_current_user_read_record(
-                    conversation,
-                    current_user,
+            if created_reads:
+                self.db.commit()
+
+            last_read_by_conv = {
+                c.id: (
+                    existing_reads[(c.id, current_user.id)].last_read_at
+                    if (c.id, current_user.id) in existing_reads
+                    else None
                 )
+                for c in conversations
+            }
+            last_messages = self.repository.get_last_messages_map(conv_ids)
+            unread_counts = self.repository.get_unread_counts_map(
+                conv_ids,
+                current_user.id,
+                last_read_by_conv,
+            )
 
+            result = []
+            for conversation in conversations:
+                last_msg = last_messages.get(conversation.id)
                 result.append(
-                    self._conversation_response(
-                        conversation,
-                        current_user,
-                    )
+                    {
+                        "id": conversation.id,
+                        "student_id": conversation.student_id,
+                        "student_name": (
+                            conversation.student.user.full_name
+                            if conversation.student
+                            and conversation.student.user
+                            else "Unknown Student"
+                        ),
+                        "batch_id": conversation.batch_id,
+                        "batch_name": (
+                            conversation.batch.name
+                            if conversation.batch
+                            else "Unknown Batch"
+                        ),
+                        "faculty_names": [
+                            name
+                            for _, name in faculty_by_batch.get(
+                                conversation.batch_id, []
+                            )
+                        ],
+                        "unread_count": unread_counts.get(conversation.id, 0),
+                        "last_message": (
+                            last_msg.message if last_msg else None
+                        ),
+                        "last_message_at": (
+                            last_msg.created_at if last_msg else None
+                        ),
+                        "created_at": conversation.created_at,
+                    }
                 )
-
-            self.db.commit()
 
             return {
                 "items": result,
@@ -462,6 +531,19 @@ class CommunicationService:
 
             if read_record:
                 read_record.last_read_at = message.created_at
+
+            if self._role(current_user) != RoleCode.STUDENT.value:
+                StudentNotificationService.notify_student_ids(
+                    self.db,
+                    [conversation.student_id],
+                    module_slug="faculty-communication",
+                    notification_type="MESSAGE",
+                    title="New message from Faculty",
+                    message=clean_message[:180],
+                    reference_id=message.id,
+                    reference_type="COMMUNICATION_MESSAGE",
+                    exclude_user_id=current_user.id,
+                )
 
             self.db.commit()
             self.db.refresh(message)

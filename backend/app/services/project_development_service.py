@@ -41,6 +41,7 @@ from app.models.project_development import (
 )
 
 from app.models.identity import User
+from app.services.student_notification_service import StudentNotificationService
 
 class ProjectDevelopmentService:
 
@@ -395,6 +396,26 @@ class ProjectDevelopmentService:
         project.status = "ACTIVE"
 
         try:
+            self.db.flush()
+            member_student_ids = [
+                row[0]
+                for row in self.db.execute(
+                    select(ProjectMember.student_id).where(
+                        ProjectMember.project_id == project.id
+                    )
+                ).all()
+            ]
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                member_student_ids,
+                module_slug="project-development",
+                notification_type="PROJECT_ACTIVATED",
+                title=f"Project Approved: {project.title}",
+                message=f"{project.title} is now active.",
+                reference_id=project.id,
+                reference_type="PROJECT_ACTIVATION",
+                exclude_user_id=current_user.id,
+            )
             self.db.commit()
             self.db.refresh(project)
         except Exception:
@@ -749,6 +770,19 @@ class ProjectDevelopmentService:
 
                 self.db.add(member)
 
+            self.db.flush()
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                all_member_ids,
+                module_slug="project-development",
+                notification_type="PROJECT",
+                title=f"Project Assigned: {project.title}",
+                message=f"You have been added to project {project.title}.",
+                reference_id=project.id,
+                reference_type="PROJECT",
+                exclude_user_id=current_user.id,
+            )
+
             self.db.commit()
 
             return self._get_project(
@@ -1056,6 +1090,26 @@ class ProjectDevelopmentService:
         project.guide_faculty_id = faculty.id
 
         try:
+            self.db.flush()
+            member_student_ids = [
+                row[0]
+                for row in self.db.execute(
+                    select(ProjectMember.student_id).where(
+                        ProjectMember.project_id == project.id
+                    )
+                ).all()
+            ]
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                member_student_ids,
+                module_slug="project-development",
+                notification_type="GUIDE_ASSIGNED",
+                title=f"Project Guide Assigned: {project.title}",
+                message=f"A faculty guide has been assigned to {project.title}.",
+                reference_id=project.id,
+                reference_type=f"PROJECT_GUIDE:{faculty.id}",
+                exclude_user_id=current_user.id,
+            )
             self.db.commit()
             self.db.refresh(project)
         except Exception:
@@ -1810,6 +1864,27 @@ class ProjectDevelopmentService:
                     session.status = "NEEDS_CHANGES"
                 elif decision == "COMMENTED":
                     session.status = "UNDER_REVIEW"
+
+            self.db.flush()
+            member_student_ids = [
+                row[0]
+                for row in self.db.execute(
+                    select(ProjectMember.student_id).where(
+                        ProjectMember.project_id == project.id
+                    )
+                ).all()
+            ]
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                member_student_ids,
+                module_slug="project-development",
+                notification_type="REVIEW",
+                title=f"Project Review ({decision}): {project.title}",
+                message=feedback[:180],
+                reference_id=review.id,
+                reference_type="PROJECT_REVIEW",
+                exclude_user_id=current_user.id,
+            )
 
             self.db.commit()
             self.db.refresh(review)

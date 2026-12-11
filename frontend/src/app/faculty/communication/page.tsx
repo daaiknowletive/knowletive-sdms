@@ -116,7 +116,9 @@ export default function FacultyCommunicationPage() {
     loadConversations(true);
 
     const interval = window.setInterval(() => {
-      loadConversations(false);
+      if (document.visibilityState === "visible") {
+        loadConversations(false);
+      }
     }, 10000);
 
     return () => window.clearInterval(interval);
@@ -130,6 +132,7 @@ export default function FacultyCommunicationPage() {
     if (!selected?.id) return;
 
     const interval = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const response = await fetch(
           `/api/communication/conversations/${encodeURIComponent(selected.id)}`,

@@ -36,6 +36,7 @@ from app.schemas.work_submissions import (
 from app.services.work_submission_service import (
     WorkSubmissionService,
 )
+from app.utils.file_streaming import stream_upload_to_path
 
 
 router = APIRouter(
@@ -314,7 +315,7 @@ def get_evaluation_history(
     "/submissions/{submission_id}/attachments",
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_submission_attachments(
+def upload_submission_attachments(
     submission_id: UUID,
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
@@ -375,29 +376,6 @@ async def upload_submission_attachments(
                         detail="Only PDF files are allowed.",
                     )
 
-                content = await uploaded_file.read(
-                    settings.WORK_UPLOAD_MAX_FILE_SIZE + 1
-                )
-
-                if not content:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"{original_name} is empty.",
-                    )
-
-                if len(content) > settings.WORK_UPLOAD_MAX_FILE_SIZE:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"{original_name} exceeds the 10 MB limit.",
-                    )
-
-                # Verify the PDF file signature.
-                if not content.startswith(b"%PDF-"):
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"{original_name} is not a valid PDF file.",
-                    )
-
                 stored_name = f"{uuid4().hex}.pdf"
                 file_path = (upload_dir / stored_name).resolve()
 
@@ -407,7 +385,21 @@ async def upload_submission_attachments(
                         detail="Invalid upload path.",
                     )
 
-                file_path.write_bytes(content)
+                def _validate_pdf_header(first_chunk: bytes) -> None:
+                    if not first_chunk.startswith(b"%PDF-"):
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"{original_name} is not a valid PDF file.",
+                        )
+
+                file_size = stream_upload_to_path(
+                    uploaded_file,
+                    file_path,
+                    max_bytes=settings.WORK_UPLOAD_MAX_FILE_SIZE,
+                    limit_label=f"{original_name} exceeds the 10 MB limit.",
+                    empty_label=f"{original_name} is empty.",
+                    first_chunk_validator=_validate_pdf_header,
+                )
                 saved_paths.append(file_path)
 
                 record = service.add_submission_attachment(
@@ -417,7 +409,7 @@ async def upload_submission_attachments(
                         "stored_filename": stored_name,
                         "storage_path": str(file_path),
                         "content_type": "application/pdf",
-                        "file_size": len(content),
+                        "file_size": file_size,
                     },
                     current_user=current_user,
                 )

@@ -314,7 +314,15 @@ const ANIMATION_CSS = `
 export default function StudentStudyMaterialsPage() {
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [category, setCategory] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [total, setTotal] = useState(0);
@@ -329,8 +337,8 @@ export default function StudentStudyMaterialsPage() {
         page_size: "100",
       });
 
-      if (search.trim()) {
-        params.set("search", search.trim());
+      if (debouncedSearch) {
+        params.set("search", debouncedSearch);
       }
 
       if (category) {
@@ -372,7 +380,7 @@ export default function StudentStudyMaterialsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, category]);
+  }, [debouncedSearch, category]);
 
   useEffect(() => {
     loadMaterials();

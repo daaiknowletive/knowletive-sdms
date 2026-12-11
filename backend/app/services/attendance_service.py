@@ -490,12 +490,15 @@ class AttendanceService:
             if "remarks" in payload.model_fields_set:
                 session.remarks = payload.remarks
 
+            # Batch-fetch existing records in a single SQL query instead of N+1 lookups.
+            existing_map = self.repository.get_records_map(
+                session.id,
+                [record_data.student_id for record_data in payload.records],
+            )
+
             # Update existing records without deleting them.
             for record_data in payload.records:
-                existing_record = self.repository.get_record(
-                    session.id,
-                    record_data.student_id,
-                )
+                existing_record = existing_map.get(record_data.student_id)
 
                 if existing_record:
                     existing_record.status = record_data.status.value

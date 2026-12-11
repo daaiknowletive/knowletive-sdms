@@ -232,6 +232,7 @@ class AttendanceRepository:
     ) -> AttendanceSession | None:
         return (
             self.db.query(AttendanceSession)
+            .options(selectinload(AttendanceSession.records))
             .filter(
                 AttendanceSession.batch_id == batch_id,
                 AttendanceSession.attendance_date == attendance_date,
@@ -245,6 +246,7 @@ class AttendanceRepository:
     ) -> AttendanceSession | None:
         return (
             self.db.query(AttendanceSession)
+            .options(selectinload(AttendanceSession.records))
             .filter(AttendanceSession.id == session_id)
             .first()
         )
@@ -409,6 +411,24 @@ class AttendanceRepository:
             )
             .first()
         )
+
+    def get_records_map(
+        self,
+        session_id: UUID,
+        student_ids: list[UUID],
+    ) -> dict[UUID, AttendanceRecord]:
+        """Batch-fetch attendance records for a session keyed by student_id."""
+        if not student_ids:
+            return {}
+        rows = (
+            self.db.query(AttendanceRecord)
+            .filter(
+                AttendanceRecord.session_id == session_id,
+                AttendanceRecord.student_id.in_(student_ids),
+            )
+            .all()
+        )
+        return {row.student_id: row for row in rows}
 
     def create_record(
         self,

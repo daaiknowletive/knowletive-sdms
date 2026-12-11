@@ -25,6 +25,7 @@ from app.models.spoken_english import (
 from app.repositories.spoken_english_repository import (
     SpokenEnglishRepository,
 )
+from app.services.student_notification_service import StudentNotificationService
 
 
 class SpokenEnglishService:
@@ -183,6 +184,41 @@ class SpokenEnglishService:
                 raise ValueError("Title is required.")
             data["title"] = title
 
+    def _notify_lesson_students(
+        self,
+        lesson: SpokenEnglishLesson,
+        *,
+        notification_type: str,
+        title: str,
+        message: str,
+        reference_id: UUID,
+        reference_type: str,
+        exclude_user_id: UUID | None = None,
+    ):
+        if lesson.batch_id:
+            StudentNotificationService.notify_students_for_batches(
+                self.db,
+                [lesson.batch_id],
+                module_slug="spoken-english",
+                notification_type=notification_type,
+                title=title,
+                message=message,
+                reference_id=reference_id,
+                reference_type=reference_type,
+                exclude_user_id=exclude_user_id,
+            )
+        else:
+            StudentNotificationService.notify_all_active_students(
+                self.db,
+                module_slug="spoken-english",
+                notification_type=notification_type,
+                title=title,
+                message=message,
+                reference_id=reference_id,
+                reference_type=reference_type,
+                exclude_user_id=exclude_user_id,
+            )
+
     # =====================================================
     # LESSONS
     # =====================================================
@@ -211,6 +247,16 @@ class SpokenEnglishService:
 
         try:
             lesson = self.repository.create_lesson(data)
+            if lesson.status == "PUBLISHED":
+                self._notify_lesson_students(
+                    lesson,
+                    notification_type="LESSON",
+                    title=f"New Spoken English Lesson: {lesson.title}",
+                    message=lesson.description or f"{lesson.title} is now available.",
+                    reference_id=lesson.id,
+                    reference_type="SPOKEN_ENGLISH_LESSON",
+                    exclude_user_id=current_user.id,
+                )
             self.db.commit()
             return self.repository.get_lesson_by_id(lesson.id)
         except IntegrityError:
@@ -292,6 +338,15 @@ class SpokenEnglishService:
         lesson.status = new_status
         if new_status == "PUBLISHED":
             lesson.published_at = self._now()
+            self._notify_lesson_students(
+                lesson,
+                notification_type="LESSON",
+                title=f"New Spoken English Lesson: {lesson.title}",
+                message=lesson.description or f"{lesson.title} has been published.",
+                reference_id=lesson.id,
+                reference_type="SPOKEN_ENGLISH_LESSON",
+                exclude_user_id=current_user.id,
+            )
 
         try:
             self.db.commit()
@@ -390,44 +445,21 @@ class SpokenEnglishService:
                     },
                 }
 
-            # Fetch published global lessons and lessons for enrolled batches.
-            lessons = []
-            total = 0
+            # Fetch published global lessons and lessons for enrolled batches in one query.
             skip = (page - 1) * page_size
 
-            for enrolled_batch_id in batch_ids:
-                items = self.repository.get_lessons(
-                    batch_id=enrolled_batch_id,
-                    status="PUBLISHED",
-                    skip=skip,
-                    limit=page_size,
-                )
-                lessons.extend(items)
-                total += self.repository.count_lessons(
-                    batch_id=enrolled_batch_id,
-                    status="PUBLISHED",
-                )
-
-            global_lessons = self.repository.get_lessons(
-                batch_id=None,
+            items = self.repository.get_lessons(
+                batch_ids=batch_ids,
+                include_global=True,
                 status="PUBLISHED",
                 skip=skip,
                 limit=page_size,
             )
-            lessons.extend(
-                item for item in global_lessons if item.batch_id is None
-            )
-            total += self.repository.count_lessons(
-                batch_id=None,
+            total = self.repository.count_lessons(
+                batch_ids=batch_ids,
+                include_global=True,
                 status="PUBLISHED",
             )
-
-            unique = {item.id: item for item in lessons}
-            items = sorted(
-                unique.values(),
-                key=lambda item: item.created_at,
-                reverse=True,
-            )[:page_size]
 
             return {
                 "items": items,
@@ -496,6 +528,16 @@ class SpokenEnglishService:
 
         try:
             material = self.repository.create_material(data)
+            if lesson.status == "PUBLISHED":
+                self._notify_lesson_students(
+                    lesson,
+                    notification_type="UPLOAD",
+                    title=f"New Spoken English Material: {material.title}",
+                    message=f"Added to lesson: {lesson.title}",
+                    reference_id=material.id,
+                    reference_type="SPOKEN_ENGLISH_MATERIAL",
+                    exclude_user_id=current_user.id,
+                )
             self.db.commit()
             return material
         except IntegrityError:
@@ -693,6 +735,18 @@ class SpokenEnglishService:
 
         try:
             assignment = self.repository.create_assignment(data)
+            if assignment.status == "PUBLISHED":
+                StudentNotificationService.notify_students_for_batches(
+                    self.db,
+                    [assignment.batch_id],
+                    module_slug="spoken-english",
+                    notification_type="ASSIGNMENT",
+                    title=f"New Speaking Assignment: {assignment.title}",
+                    message=assignment.description or "New speaking practice task assigned.",
+                    reference_id=assignment.id,
+                    reference_type="SPOKEN_ENGLISH_ASSIGNMENT",
+                    exclude_user_id=current_user.id,
+                )
             self.db.commit()
             return self.repository.get_assignment_by_id(assignment.id)
         except IntegrityError:
@@ -803,6 +857,17 @@ class SpokenEnglishService:
         assignment.status = new_status
         if new_status == "PUBLISHED":
             assignment.published_at = self._now()
+            StudentNotificationService.notify_students_for_batches(
+                self.db,
+                [assignment.batch_id],
+                module_slug="spoken-english",
+                notification_type="ASSIGNMENT",
+                title=f"New Speaking Assignment: {assignment.title}",
+                message=assignment.description or "New speaking practice task published.",
+                reference_id=assignment.id,
+                reference_type="SPOKEN_ENGLISH_ASSIGNMENT",
+                exclude_user_id=current_user.id,
+            )
 
         try:
             self.db.commit()
@@ -896,30 +961,18 @@ class SpokenEnglishService:
                     },
                 }
 
-            items = []
-            total = 0
             skip = (page - 1) * page_size
 
-            for enrolled_batch_id in batch_ids:
-                items.extend(
-                    self.repository.get_assignments(
-                        batch_id=enrolled_batch_id,
-                        status="PUBLISHED",
-                        skip=skip,
-                        limit=page_size,
-                    )
-                )
-                total += self.repository.count_assignments(
-                    batch_id=enrolled_batch_id,
-                    status="PUBLISHED",
-                )
-
-            unique = {item.id: item for item in items}
-            items = sorted(
-                unique.values(),
-                key=lambda item: item.created_at,
-                reverse=True,
-            )[:page_size]
+            items = self.repository.get_assignments(
+                batch_ids=batch_ids,
+                status="PUBLISHED",
+                skip=skip,
+                limit=page_size,
+            )
+            total = self.repository.count_assignments(
+                batch_ids=batch_ids,
+                status="PUBLISHED",
+            )
 
             return {
                 "items": items,
@@ -1227,7 +1280,7 @@ class SpokenEnglishService:
                 "evaluated_at": self._now(),
             }
 
-            self.repository.create_evaluation(evaluation_data)
+            evaluation = self.repository.create_evaluation(evaluation_data)
 
             locked.marks_obtained = marks
             locked.feedback = data.get("overall_feedback")
@@ -1239,6 +1292,18 @@ class SpokenEnglishService:
                 raise ValueError("Evaluation status must be EVALUATED or RETURNED.")
 
             locked.status = new_status
+
+            StudentNotificationService.notify_student_ids(
+                self.db,
+                [locked.student_id],
+                module_slug="spoken-english",
+                notification_type="EVALUATION",
+                title=f"Spoken English Feedback: {assignment.title}",
+                message=data.get("overall_feedback") or f"Marks awarded: {marks}/{assignment.max_marks}",
+                reference_id=evaluation.id,
+                reference_type="SPOKEN_ENGLISH_EVALUATION",
+                exclude_user_id=current_user.id,
+            )
 
             self.db.commit()
             return self.repository.get_submission_by_id(submission.id)

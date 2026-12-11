@@ -14,6 +14,7 @@ const brandFont = Sora({
   variable: "--font-brand",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

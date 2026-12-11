@@ -23,10 +23,14 @@ class AuthService:
         if not user.is_active:
             raise AuthenticationError("User account is inactive")
 
-        user.last_login_at = datetime.now(timezone.utc)
-        self.db.commit()
-        self.db.refresh(user)
-        # Re-fetch to ensure role and permissions are eagerly available.
-        user = self.users.get_by_id(user.id)
+        # Avoid redundant post-commit refresh/re-fetch queries while updating last_login_at.
+        previous_expire = self.db.expire_on_commit
+        self.db.expire_on_commit = False
+        try:
+            user.last_login_at = datetime.now(timezone.utc)
+            self.db.commit()
+        finally:
+            self.db.expire_on_commit = previous_expire
+
         token, expires_in = create_access_token(user.id)
         return user, token, expires_in
