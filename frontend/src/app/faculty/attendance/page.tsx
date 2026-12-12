@@ -38,6 +38,9 @@ type AttendanceSession = {
   marked_by: string;
   remarks: string | null;
   is_locked: boolean;
+  is_submitted?: boolean;
+  submitted_by?: string | null;
+  submitted_at?: string | null;
   records: AttendanceRecord[];
 };
 
@@ -65,6 +68,7 @@ type HistorySession = {
   marked_by: string;
   remarks: string | null;
   is_locked: boolean;
+  is_submitted?: boolean;
   records: HistoryRecord[];
 };
 
@@ -880,7 +884,7 @@ export default function AttendanceManagementPage() {
   // SAVE OR UPDATE ATTENDANCE
   // --------------------------------------------------
 
-  async function saveAttendance() {
+  async function saveAttendance(submitSheet: boolean = true) {
     if (!selectedBatchId || students.length === 0) {
       setError(
         "Select a batch containing enrolled students."
@@ -945,6 +949,7 @@ export default function AttendanceManagementPage() {
             }),
 
         remarks: sessionRemarks.trim() || null,
+        is_submitted: submitSheet,
         records,
       };
 
@@ -978,9 +983,11 @@ export default function AttendanceManagementPage() {
       setSessionRemarks(data.remarks || "");
 
       showSuccess(
-        session
-          ? "Attendance updated successfully."
-          : "Attendance marked successfully."
+        !submitSheet
+          ? "Draft saved (not yet counted toward lectures)."
+          : session?.is_submitted
+            ? "Attendance updated successfully."
+            : "Attendance submitted successfully."
       );
     } catch (err) {
       setError(
@@ -1226,6 +1233,7 @@ export default function AttendanceManagementPage() {
     >();
 
     for (const item of overviewItems) {
+      if (item.is_submitted === false) continue;
       for (const record of item.records || []) {
         const student = record.student;
         const current = summary.get(record.student_id) || {
@@ -1742,10 +1750,17 @@ export default function AttendanceManagementPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   {session ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold text-blue-700 ring-1 ring-sky-200">
-                      <Icon name="check" className="h-3.5 w-3.5" />
-                      Existing attendance
-                    </span>
+                    session.is_submitted === false ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
+                        <Icon name="clock" className="h-3.5 w-3.5" />
+                        Draft (Not Counted)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold text-blue-700 ring-1 ring-sky-200">
+                        <Icon name="check" className="h-3.5 w-3.5" />
+                        Submitted
+                      </span>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
                       <Icon name="clock" className="h-3.5 w-3.5" />
@@ -1944,19 +1959,29 @@ export default function AttendanceManagementPage() {
               </label>
 
               {!session?.is_locked && students.length > 0 && (
-                <div className="mt-5 flex justify-end">
+                <div className="mt-5 flex flex-wrap justify-end gap-3">
+                  {(!session || session.is_submitted === false) && (
+                    <button
+                      type="button"
+                      onClick={() => void saveAttendance(false)}
+                      disabled={saving}
+                      className={`${PAGE_BUTTON} border border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50`}
+                    >
+                      Save as Draft
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={saveAttendance}
+                    onClick={() => void saveAttendance(true)}
                     disabled={saving}
                     className={`${CORAL_BUTTON} px-7`}
                   >
                     <Icon name="check" className="h-4 w-4" />
                     {saving
                       ? "Saving..."
-                      : session
+                      : session?.is_submitted
                         ? "Update Attendance"
-                        : "Save Attendance"}
+                        : "Submit Attendance"}
                   </button>
                 </div>
               )}

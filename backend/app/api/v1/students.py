@@ -19,6 +19,7 @@ from app.core.permissions import PermissionCode
 from app.core.roles import RoleCode
 from app.db.session import get_db
 from app.models.identity import User
+from app.repositories.attendance_repository import AttendanceRepository
 from app.schemas.students import (
     AvailableStudentUsersResponse,
     StudentCreate,
@@ -86,7 +87,12 @@ def get_my_student_profile(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return StudentService(db).get_my_profile(current_user)
+    student = StudentService(db).get_my_profile(current_user)
+    summary = AttendanceRepository(db).get_student_attendance_summary(
+        current_user.id
+    )
+    payload = StudentRead.model_validate(student)
+    return payload.model_copy(update=summary)
 
 
 @router.get(

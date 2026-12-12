@@ -92,6 +92,12 @@ class StudentRead(BaseModel):
 
     user: StudentUserRead
 
+    absentCount: int = 0
+    totalLectures: int = 0
+    presentDays: int = 0
+    attendancePercent: float = 0.0
+    attendanceScore: float = 0.0
+
 
 class StudentListResponse(BaseModel):
     """Paginated student profile response."""

@@ -17,6 +17,11 @@ interface StudentUser {
   role: string;
   is_active: boolean;
   is_verified: boolean;
+  absentCount?: number;
+  totalLectures?: number;
+  presentDays?: number;
+  attendancePercent?: number;
+  attendanceScore?: number;
 }
 
 async function fetchBackend(path: string, token: string) {
@@ -65,7 +70,10 @@ type IconName =
   | "user"
   | "sparkles"
   | "filetext"
-  | "cap";
+  | "cap"
+  | "calendarCheck"
+  | "calendarWarn"
+  | "calendarX";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   dashboard: (
@@ -196,6 +204,24 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" />
     </>
   ),
+  calendarCheck: (
+    <>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4" />
+    </>
+  ),
+  calendarWarn: (
+    <>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M12 13v3M12 18.5v.01" />
+    </>
+  ),
+  calendarX: (
+    <>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M9.5 13.5l5 5M14.5 13.5l-5 5" />
+    </>
+  ),
 };
 
 function Icon({
@@ -227,15 +253,17 @@ const BRAND_FONT = "font-[family-name:var(--font-brand)]";
 
 /* ---------- Tone styling (same palette as the Super Admin dashboard) ---------- */
 
-type Tone = "blue" | "emerald" | "violet" | "amber" | "sky" | "rose";
+type Tone = "blue" | "emerald" | "violet" | "amber" | "sky" | "rose" | "red" | "slate";
 
 const TONES: Record<Tone, { chip: string; bar: string }> = {
   blue: { chip: "bg-blue-50 text-blue-600 ring-blue-100", bar: "from-blue-500 to-blue-600" },
-  emerald: { chip: "bg-emerald-50 text-emerald-600 ring-emerald-100", bar: "from-emerald-400 to-emerald-600" },
+  emerald: { chip: "bg-emerald-50 text-[#10B981] ring-emerald-100", bar: "from-[#10B981] to-emerald-600" },
   violet: { chip: "bg-violet-50 text-violet-600 ring-violet-100", bar: "from-violet-400 to-violet-600" },
-  amber: { chip: "bg-amber-50 text-amber-600 ring-amber-100", bar: "from-amber-400 to-amber-500" },
+  amber: { chip: "bg-amber-50 text-[#F59E0B] ring-amber-100", bar: "from-[#F59E0B] to-amber-500" },
   sky: { chip: "bg-sky-50 text-sky-600 ring-sky-100", bar: "from-sky-400 to-sky-600" },
   rose: { chip: "bg-rose-50 text-rose-600 ring-rose-100", bar: "from-rose-400 to-rose-500" },
+  red: { chip: "bg-red-50 text-[#EF4444] ring-red-100", bar: "from-[#EF4444] to-red-600" },
+  slate: { chip: "bg-slate-100 text-slate-500 ring-slate-200", bar: "from-slate-400 to-slate-500" },
 };
 
 const CARD =
@@ -438,6 +466,28 @@ export default async function StudentDashboard() {
 
   const fullName = currentUser.full_name;
 
+  const absentCount = Number(currentUser.absentCount ?? 0);
+  const totalLectures = Number(currentUser.totalLectures ?? 0);
+  const attendancePercent = Number(currentUser.attendancePercent ?? 0);
+
+  const attendanceTone: Tone =
+    totalLectures === 0
+      ? "slate"
+      : attendancePercent >= 75
+        ? "emerald"
+        : attendancePercent >= 60
+          ? "amber"
+          : "red";
+
+  const attendanceIcon: IconName =
+    totalLectures === 0
+      ? "calendarCheck"
+      : attendancePercent >= 75
+        ? "calendarCheck"
+        : attendancePercent >= 60
+          ? "calendarWarn"
+          : "calendarX";
+
   const metrics: {
     title: string;
     value: string;
@@ -446,11 +496,14 @@ export default async function StudentDashboard() {
     tone: Tone;
   }[] = [
     {
-      title: "Account Status",
-      value: "Active",
-      description: "Your student account is active",
-      icon: "check",
-      tone: "emerald",
+      title: "Absences",
+      value: `${absentCount} / ${totalLectures}`,
+      description:
+        totalLectures > 0
+          ? `Absent out of ${totalLectures} lectures done (${attendancePercent.toFixed(1)}% attended)`
+          : "No lectures recorded yet",
+      icon: attendanceIcon,
+      tone: attendanceTone,
     },
     {
       title: "Portal Access",

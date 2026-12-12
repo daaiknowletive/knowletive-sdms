@@ -2,7 +2,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.attendance import (
@@ -456,6 +456,179 @@ class AttendanceRepository:
             )
             .delete(synchronize_session=False)
         )
+
+    # --------------------------------------------------
+    # Submission-Driven Attendance Statistics
+    # --------------------------------------------------
+
+    @staticmethod
+    def _compute_attendance_metrics(
+        total_lectures: int,
+        absent_count: int,
+    ) -> dict:
+        safe_total = max(0, int(total_lectures or 0))
+        safe_absent = min(max(0, int(absent_count or 0)), safe_total)
+        present_days = max(0, safe_total - safe_absent)
+        attendance_percent = (
+            round((present_days / safe_total) * 100, 1)
+            if safe_total > 0
+            else 0.0
+        )
+        attendance_score = (
+            round((present_days / safe_total) * 10, 2)
+            if safe_total > 0
+            else 0.0
+        )
+        return {
+            "absentCount": safe_absent,
+            "totalLectures": safe_total,
+            "presentDays": present_days,
+            "attendancePercent": attendance_percent,
+            "attendanceScore": attendance_score,
+        }
+
+    def get_student_active_enrollment_and_id(
+        self,
+        user_id: UUID,
+        as_of: date | None = None,
+    ) -> tuple[UUID | None, UUID | None]:
+        """Resolve (student_id, active_batch_id) for an authenticated student user."""
+        target_date = as_of or date.today()
+        student_id = (
+            self.db.query(Student.id)
+            .filter(
+                Student.user_id == user_id,
+                Student.status == "ACTIVE",
+            )
+            .scalar()
+        )
+        if student_id is None:
+            return None, None
+
+        batch_id = (
+            self.db.query(StudentEnrollment.batch_id)
+            .filter(
+                StudentEnrollment.student_id == student_id,
+                StudentEnrollment.status == "ACTIVE",
+                or_(
+                    StudentEnrollment.start_date.is_(None),
+                    StudentEnrollment.start_date <= target_date,
+                ),
+                or_(
+                    StudentEnrollment.end_date.is_(None),
+                    StudentEnrollment.end_date >= target_date,
+                ),
+            )
+            .order_by(
+                StudentEnrollment.enrollment_date.desc(),
+                StudentEnrollment.created_at.desc(),
+            )
+            .limit(1)
+            .scalar()
+        )
+        return student_id, batch_id
+
+    def get_student_attendance_summary(
+        self,
+        user_id: UUID,
+        as_of: date | None = None,
+    ) -> dict:
+        """
+        Calculate submission-based attendance metrics for a student's active batch.
+        Only submitted sheets on or before `as_of` (default CURRENT_DATE) are counted.
+        """
+        target_date = as_of or date.today()
+        student_id, batch_id = self.get_student_active_enrollment_and_id(
+            user_id, as_of=target_date
+        )
+        if student_id is None or batch_id is None:
+            return self._compute_attendance_metrics(0, 0)
+
+        total_lectures = (
+            self.db.query(func.count(func.distinct(AttendanceSession.id)))
+            .filter(
+                AttendanceSession.batch_id == batch_id,
+                AttendanceSession.is_submitted.is_(True),
+                AttendanceSession.attendance_date <= target_date,
+            )
+            .scalar()
+            or 0
+        )
+
+        if total_lectures == 0:
+            return self._compute_attendance_metrics(0, 0)
+
+        absent_count = (
+            self.db.query(func.count(AttendanceRecord.id))
+            .join(
+                AttendanceSession,
+                AttendanceRecord.session_id == AttendanceSession.id,
+            )
+            .filter(
+                AttendanceSession.batch_id == batch_id,
+                AttendanceSession.is_submitted.is_(True),
+                AttendanceSession.attendance_date <= target_date,
+                AttendanceRecord.student_id == student_id,
+                AttendanceRecord.status == "ABSENT",
+            )
+            .scalar()
+            or 0
+        )
+
+        return self._compute_attendance_metrics(total_lectures, absent_count)
+
+    def get_batch_attendance_summaries(
+        self,
+        batch_id: UUID,
+        student_ids: list[UUID],
+        as_of: date | None = None,
+    ) -> dict[UUID, dict]:
+        """Batch-level submission-driven attendance aggregation for rankings."""
+        if not student_ids:
+            return {}
+        target_date = as_of or date.today()
+
+        total_lectures = (
+            self.db.query(func.count(func.distinct(AttendanceSession.id)))
+            .filter(
+                AttendanceSession.batch_id == batch_id,
+                AttendanceSession.is_submitted.is_(True),
+                AttendanceSession.attendance_date <= target_date,
+            )
+            .scalar()
+            or 0
+        )
+
+        if total_lectures == 0:
+            zero = self._compute_attendance_metrics(0, 0)
+            return {sid: dict(zero) for sid in student_ids}
+
+        absent_rows = (
+            self.db.query(
+                AttendanceRecord.student_id,
+                func.count(AttendanceRecord.id),
+            )
+            .join(
+                AttendanceSession,
+                AttendanceRecord.session_id == AttendanceSession.id,
+            )
+            .filter(
+                AttendanceSession.batch_id == batch_id,
+                AttendanceSession.is_submitted.is_(True),
+                AttendanceSession.attendance_date <= target_date,
+                AttendanceRecord.student_id.in_(student_ids),
+                AttendanceRecord.status == "ABSENT",
+            )
+            .group_by(AttendanceRecord.student_id)
+            .all()
+        )
+        absent_by_student = {sid: count for sid, count in absent_rows}
+        return {
+            sid: self._compute_attendance_metrics(
+                total_lectures, absent_by_student.get(sid, 0)
+            )
+            for sid in student_ids
+        }
 
     # --------------------------------------------------
     # Database

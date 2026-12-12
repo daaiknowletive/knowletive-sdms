@@ -13,6 +13,11 @@ class UserRead(BaseModel):
     is_verified: bool
     role: str
     permissions: list[str]
+    absentCount: int = 0
+    totalLectures: int = 0
+    presentDays: int = 0
+    attendancePercent: float = 0.0
+    attendanceScore: float = 0.0
 
 
 class TokenResponse(BaseModel):

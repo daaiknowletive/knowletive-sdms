@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -275,19 +275,70 @@ class AttendanceService:
         )
 
         if existing_session:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Attendance has already been marked "
-                    "for this batch and date."
-                ),
-            )
+            if existing_session.is_submitted:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Attendance has already been marked "
+                        "for this batch and date."
+                    ),
+                )
+            if existing_session.is_locked:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="This attendance session is locked and cannot be modified.",
+                )
+            # Promote or update existing unsubmitted draft sheet in place (prevents duplicates).
+            try:
+                existing_session.remarks = payload.remarks
+                existing_session.marked_by = current_user.id
+                if payload.is_submitted:
+                    existing_session.is_submitted = True
+                    existing_session.submitted_by = current_user.id
+                    existing_session.submitted_at = datetime.now(timezone.utc)
 
+                existing_map = self.repository.get_records_map(
+                    existing_session.id,
+                    [record.student_id for record in payload.records],
+                )
+                for record_data in payload.records:
+                    existing_record = existing_map.get(record_data.student_id)
+                    if existing_record:
+                        existing_record.status = record_data.status.value
+                        existing_record.late_minutes = record_data.late_minutes
+                        existing_record.remarks = record_data.remarks
+                    else:
+                        self.repository.create_record(
+                            AttendanceRecord(
+                                session_id=existing_session.id,
+                                student_id=record_data.student_id,
+                                status=record_data.status.value,
+                                late_minutes=record_data.late_minutes,
+                                remarks=record_data.remarks,
+                            )
+                        )
+                self.db.commit()
+                self.db.refresh(existing_session)
+                return existing_session
+            except IntegrityError:
+                self.db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Attendance could not be saved because of a database constraint.",
+                )
+            except Exception:
+                self.db.rollback()
+                raise
+
+        now_utc = datetime.now(timezone.utc)
         session = AttendanceSession(
             batch_id=payload.batch_id,
             attendance_date=payload.attendance_date,
             marked_by=current_user.id,
             remarks=payload.remarks,
+            is_submitted=payload.is_submitted,
+            submitted_by=current_user.id if payload.is_submitted else None,
+            submitted_at=now_utc if payload.is_submitted else None,
         )
 
         try:
@@ -480,6 +531,12 @@ class AttendanceService:
                 ),
             )
 
+        if session.is_submitted and not payload.is_submitted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Submitted attendance sheets cannot be reverted to draft.",
+            )
+
         self._validate_student_records(
             session.batch_id,
             session.attendance_date,
@@ -489,6 +546,11 @@ class AttendanceService:
         try:
             if "remarks" in payload.model_fields_set:
                 session.remarks = payload.remarks
+
+            if payload.is_submitted:
+                session.is_submitted = True
+                session.submitted_by = current_user.id
+                session.submitted_at = datetime.now(timezone.utc)
 
             # Batch-fetch existing records in a single SQL query instead of N+1 lookups.
             existing_map = self.repository.get_records_map(

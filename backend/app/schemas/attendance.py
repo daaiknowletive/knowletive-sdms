@@ -65,6 +65,8 @@ class AttendanceCreate(BaseModel):
         max_length=2000,
     )
 
+    is_submitted: bool = True
+
     records: list[AttendanceRecordCreate] = Field(
         min_length=1,
     )
@@ -93,6 +95,8 @@ class AttendanceUpdate(BaseModel):
         default=None,
         max_length=2000,
     )
+
+    is_submitted: bool = True
 
     records: list[AttendanceRecordCreate] = Field(
         min_length=1,
@@ -143,6 +147,9 @@ class AttendanceSessionRead(BaseModel):
     marked_by: UUID
     remarks: str | None
     is_locked: bool
+    is_submitted: bool = True
+    submitted_by: UUID | None = None
+    submitted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

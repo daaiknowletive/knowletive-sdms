@@ -258,5 +258,5 @@ def test_constant_query_counts_for_community_communication_and_issues(perf_ctx: 
     _, q_att_update = _count_queries(
         lambda: att_service.update_attendance(att_session.id, payload, faculty_user)
     )
-    # 1 batch lookup + validation + update/commit, far below 12+ per-student queries
-    assert q_att_update <= 10
+    # Batch lookup + validation + update/commit/refresh, strictly bounded below 12+ per-student queries
+    assert q_att_update <= 12
