@@ -97,6 +97,7 @@ class StudentIssueMessageResponse(BaseModel):
     created_at: datetime
     sender_name: str
     sender_role: str
+    sender_profile_pic_url: str | None = None
 
 
 class StudentIssueResponse(BaseModel):
@@ -113,6 +114,9 @@ class StudentIssueResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     student_name: str
+    student_profile_pic_url: str | None = None
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
     batch_name: str
     faculty_name: str
 

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import CollegeFacultySidebar from "@/components/college-faculty/CollegeFacultySidebar";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 export const instant = false;
 
@@ -30,6 +31,8 @@ interface ProjectMonitoringItem {
   student_email: string;
   student_code: string;
   roll_number: string | null;
+  student_profile_pic_url?: string | null;
+  profile_pic_url?: string | null;
   guide_faculty_id: string | null;
   guide_faculty_name: string | null;
   member_role: string | null;
@@ -485,9 +488,12 @@ export default async function CollegeFacultyProjectDevelopmentPage({
                           <tr key={`${item.project_id}-${item.student_id}-${index}`} className="align-top transition hover:bg-blue-50/40">
                             <td className="px-5 py-4">
                               <div className="flex items-start gap-3">
-                                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60">
-                                  {item.student_name.charAt(0).toUpperCase()}
-                                </div>
+                                <UserAvatar
+                                  src={item.student_profile_pic_url ?? item.profile_pic_url}
+                                  name={item.student_name}
+                                  sizeClass="h-10 w-10"
+                                  fallbackClassName="bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60"
+                                />
                                 <div className="min-w-0">
                                   <p className="font-semibold text-slate-900">{item.student_name}</p>
                                   <p className="mt-1">

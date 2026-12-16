@@ -3,6 +3,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import StudentAssignmentModal from "@/components/study-materials/StudentAssignmentModal";
+import {
+  CategoryUnreadBadge,
+  StudyMaterialNotificationBell,
+  type StudyMaterialNotificationItem,
+  useStudyMaterialNotifications,
+} from "@/components/study-materials/StudyMaterialNotificationBell";
+
+interface StudentSubmissionSummary {
+  submission_id: string;
+  attempt_number: number;
+  submission_status: string;
+  display_status: string;
+  submitted_at: string;
+  is_late: boolean;
+  marks_obtained?: number | null;
+  faculty_feedback?: string | null;
+  evaluated_at?: string | null;
+  resubmission_requested: boolean;
+  can_submit: boolean;
+  total_attempts: number;
+}
 
 interface StudyMaterial {
   id: string;
@@ -23,6 +45,15 @@ interface StudyMaterial {
   published_at?: string | null;
   batch_ids: string[];
   uploader_name?: string | null;
+  submission_deadline?: string | null;
+  max_marks?: number | null;
+  allowed_file_types?: string[];
+  max_submission_file_size_mb?: number | null;
+  allow_late_submission?: boolean;
+  allow_resubmission?: boolean;
+  student_submission?: StudentSubmissionSummary | null;
+  can_submit?: boolean | null;
+  submission_block_reason?: string | null;
 }
 
 interface StudyMaterialResponse {
@@ -456,6 +487,46 @@ export default function StudentStudyMaterialsPage() {
   // Read the current time only on the client, after mount, so the page can
   // still be prerendered (Next.js rejects Date.now() during render).
   const [now, setNow] = useState<number | null>(null);
+  const [activeAssignmentId, setActiveAssignmentId] = useState<string | null>(
+    null
+  );
+
+  const {
+    counts: notifCounts,
+    totalUnread,
+    notifications,
+    loadingList: loadingNotifications,
+    refreshSummary: refreshNotificationSummary,
+    loadNotifications,
+    markRead,
+  } = useStudyMaterialNotifications(10000);
+
+  const handleCategorySelect = (selectedCategory: string) => {
+    setCategory(selectedCategory);
+    if (selectedCategory && (notifCounts[selectedCategory] || 0) > 0) {
+      void loadNotifications(selectedCategory);
+    }
+  };
+
+  const handleNotificationSelect = (item: StudyMaterialNotificationItem) => {
+    setCategory(item.category || "");
+    if (!item.is_read) {
+      void markRead({ notification_id: item.id });
+    }
+    if (item.category === "ASSIGNMENTS") {
+      setActiveAssignmentId(item.material_id);
+    } else {
+      const el = document.getElementById(`student-material-${item.material_id}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
+  const activeCategoryUnread = useMemo(() => {
+    if (!category) return [];
+    return notifications.filter(
+      (item) => !item.is_read && item.category === category
+    );
+  }, [category, notifications]);
 
   useEffect(() => {
     const id = setTimeout(() => setNow(Date.now()), 0);
@@ -555,13 +626,26 @@ export default function StudentStudyMaterialsPage() {
             <span className="font-semibold text-slate-800">Student Portal</span>
           </nav>
 
-          <Link
-            href="/student/dashboard"
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:text-teal-700"
-          >
-            <Icon name="dashboard" className="h-4 w-4" />
-            Back to dashboard
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <StudyMaterialNotificationBell
+              totalUnread={totalUnread}
+              notifications={notifications}
+              loadingList={loadingNotifications}
+              onOpenPanel={() => void loadNotifications()}
+              onSelectNotification={handleNotificationSelect}
+              onMarkSingleRead={(id) => void markRead({ notification_id: id })}
+              onMarkAllRead={() => void markRead({ mark_all: true })}
+              accent="teal"
+            />
+
+            <Link
+              href="/student/dashboard"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:text-teal-700"
+            >
+              <Icon name="dashboard" className="h-4 w-4" />
+              Back to dashboard
+            </Link>
+          </div>
         </div>
 
         {/* HERO */}
@@ -793,6 +877,7 @@ export default function StudentStudyMaterialsPage() {
           >
             {categoryTiles.map((tile) => {
               const active = category === tile.key;
+              const unreadCount = tile.key ? notifCounts[tile.key] || 0 : 0;
 
               return (
                 <button
@@ -800,13 +885,17 @@ export default function StudentStudyMaterialsPage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setCategory(tile.key)}
-                  className={`group flex flex-col items-center gap-2.5 rounded-2xl p-3.5 text-center transition duration-300 hover:-translate-y-1 ${
+                  onClick={() => handleCategorySelect(tile.key)}
+                  className={`relative group flex flex-col items-center gap-2.5 rounded-2xl p-3.5 text-center transition duration-300 hover:-translate-y-1 ${
                     active
                       ? "bg-white shadow-xl shadow-teal-500/20 ring-2 ring-teal-500"
                       : "bg-white/80 shadow-sm ring-1 ring-zinc-200/70 hover:bg-white hover:shadow-lg"
                   }`}
                 >
+                  <CategoryUnreadBadge
+                    count={unreadCount}
+                    className="absolute right-2 top-2 z-10"
+                  />
                   <span
                     className={`grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-lg transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${tile.grad}`}
                   >
@@ -824,6 +913,59 @@ export default function StudentStudyMaterialsPage() {
             })}
           </div>
         </section>
+
+        {/* CATEGORY UNREAD UPDATES STRIP */}
+        {category && (notifCounts[category] || 0) > 0 && (
+          <section
+            aria-label="Category unread notifications"
+            className="rounded-2xl border border-red-200/80 bg-red-50/50 px-4 py-3.5 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-red-800">
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-extrabold text-white">
+                  {(notifCounts[category] || 0) > 99
+                    ? "99+"
+                    : notifCounts[category]}
+                </span>
+                <span>
+                  Unread updates in {category.replaceAll("_", " ").toLowerCase()}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void markRead({ category })}
+                className="text-xs font-bold text-red-700 hover:text-red-900"
+              >
+                Mark category read
+              </button>
+            </div>
+
+            {activeCategoryUnread.length > 0 && (
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                {activeCategoryUnread.slice(0, 4).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNotificationSelect(item)}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-red-100 bg-white px-3 py-2 text-left text-xs transition hover:border-red-300"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-zinc-900">
+                        {item.title}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-500">
+                        {item.message}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-bold text-teal-700">
+                      View
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* MATERIAL LIST */}
         <section>
@@ -934,6 +1076,7 @@ export default function StudentStudyMaterialsPage() {
                 return (
                   <article
                     key={material.id}
+                    id={`student-material-${material.id}`}
                     style={{ animationDelay: `${Math.min(index, 9) * 70}ms` }}
                     className="sm-fade group relative flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_16px_36px_-26px_rgba(15,23,60,0.45)] ring-1 ring-zinc-200/70 transition duration-300 hover:-translate-y-2 hover:shadow-[0_32px_56px_-24px_rgba(15,118,110,0.45)] hover:ring-teal-200"
                   >
@@ -953,36 +1096,47 @@ export default function StudentStudyMaterialsPage() {
                         aria-hidden="true"
                         className="absolute inset-0 opacity-25 [background-image:radial-gradient(rgba(255,255,255,0.9)_1px,transparent_1px)] [background-size:16px_16px] [mask-image:linear-gradient(to_bottom_left,black,transparent_70%)]"
                       />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-3 right-4 select-none text-7xl font-black tracking-tighter text-white/20"
-                      >
-                        {ext}
-                      </span>
+                      {material.category !== "ASSIGNMENTS" && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -bottom-3 right-4 select-none text-7xl font-black tracking-tighter text-white/20"
+                        >
+                          {ext}
+                        </span>
+                      )}
 
                       <div className="relative flex h-full items-start justify-between p-4">
                         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/95 text-sm font-extrabold tracking-wide text-zinc-800 shadow-xl transition duration-300 group-hover:rotate-6 group-hover:scale-105">
-                          {ext}
+                          {material.category === "ASSIGNMENTS" ? (
+                            <Icon
+                              name="clipboard"
+                              className="h-6 w-6 text-purple-700"
+                            />
+                          ) : (
+                            ext
+                          )}
                         </span>
 
-                        <div className="flex flex-col items-end gap-1.5">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            PUBLISHED
-                          </span>
-                          {isNew && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-300 px-2.5 py-1 text-[10px] font-extrabold text-amber-950 shadow">
-                              <Icon name="bolt" className="h-3 w-3" />
-                              NEW
+                        {material.category !== "ASSIGNMENTS" && (
+                          <div className="flex flex-col items-end gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              PUBLISHED
                             </span>
-                          )}
-                          {isPopular && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-extrabold text-white shadow">
-                              <Icon name="star" className="h-3 w-3" />
-                              POPULAR
-                            </span>
-                          )}
-                        </div>
+                            {isNew && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300 px-2.5 py-1 text-[10px] font-extrabold text-amber-950 shadow">
+                                <Icon name="bolt" className="h-3 w-3" />
+                                NEW
+                              </span>
+                            )}
+                            {isPopular && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-extrabold text-white shadow">
+                                <Icon name="star" className="h-3 w-3" />
+                                POPULAR
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1024,6 +1178,54 @@ export default function StudentStudyMaterialsPage() {
                         </p>
                       )}
 
+                      {material.category === "ASSIGNMENTS" && (
+                        <div className="mt-3 space-y-2 rounded-2xl border border-purple-100 bg-purple-50/50 p-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${
+                                !material.student_submission
+                                  ? "bg-zinc-100 text-zinc-700 ring-zinc-200"
+                                  : material.student_submission.submission_status === "EVALUATED"
+                                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                                    : material.student_submission.submission_status === "RESUBMISSION_REQUIRED"
+                                      ? "bg-rose-50 text-rose-700 ring-rose-200"
+                                      : material.student_submission.submission_status === "UNDER_REVIEW"
+                                        ? "bg-amber-50 text-amber-700 ring-amber-200"
+                                        : material.student_submission.is_late
+                                          ? "bg-orange-50 text-orange-700 ring-orange-200"
+                                          : "bg-blue-50 text-blue-700 ring-blue-200"
+                              }`}
+                            >
+                              {!material.student_submission
+                                ? "Not Submitted"
+                                : material.student_submission.submission_status === "EVALUATED"
+                                  ? "Checked"
+                                  : material.student_submission.display_status}
+                            </span>
+
+                            {material.max_marks != null && (
+                              <span className="font-bold text-purple-900">
+                                {material.student_submission?.marks_obtained != null
+                                  ? `Score: ${material.student_submission.marks_obtained} / ${material.max_marks}`
+                                  : `Max Marks: ${material.max_marks}`}
+                              </span>
+                            )}
+                          </div>
+
+                          {material.submission_deadline && (
+                            <p className="text-[11px] font-medium text-zinc-600">
+                              Due: {formatDate(material.submission_deadline)}
+                            </p>
+                          )}
+
+                          {material.student_submission?.submitted_at && (
+                            <p className="text-[11px] font-medium text-emerald-700">
+                              Submitted: {formatDate(material.student_submission.submitted_at)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       <div className="mb-5 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500">
                         <span className="inline-flex items-center gap-2">
                           <span
@@ -1045,7 +1247,7 @@ export default function StudentStudyMaterialsPage() {
                         </span>
                       </div>
 
-                      <div className="mt-auto flex items-center justify-between gap-3 border-t border-dashed border-zinc-200 pt-4">
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-dashed border-zinc-200 pt-4">
                         <div className="flex items-center gap-2 text-xs">
                           <span className="rounded-lg bg-zinc-100 px-2.5 py-1.5 font-semibold text-zinc-600">
                             {formatFileSize(material.file_size)}
@@ -1056,19 +1258,43 @@ export default function StudentStudyMaterialsPage() {
                           </span>
                         </div>
 
-                        <a
-                          href={`/api/study-materials/${encodeURIComponent(
-                            material.id
-                          )}/download`}
-                          className={`sm-shine-btn relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r px-4 py-2.5 text-xs font-bold text-white shadow-lg transition hover:-translate-y-0.5 ${meta.grad} ${meta.shadow}`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="sm-shine pointer-events-none absolute inset-y-0 -left-full w-1/3 bg-white/40"
-                          />
-                          <Icon name="download" className="relative h-4 w-4" />
-                          <span className="relative">Download</span>
-                        </a>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {material.category === "ASSIGNMENTS" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveAssignmentId(material.id);
+                                void markRead({ material_id: material.id });
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-md shadow-purple-600/25 transition hover:-translate-y-0.5"
+                            >
+                              {material.student_submission
+                                ? material.can_submit
+                                  ? "Resubmit"
+                                  : "View Submission"
+                                : material.can_submit === false
+                                  ? "Submission Closed"
+                                  : "Submit Assignment"}
+                            </button>
+                          )}
+
+                          <a
+                            href={`/api/study-materials/${encodeURIComponent(
+                              material.id
+                            )}/download`}
+                            onClick={() => {
+                              void markRead({ material_id: material.id });
+                            }}
+                            className={`sm-shine-btn relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r px-4 py-2.5 text-xs font-bold text-white shadow-lg transition hover:-translate-y-0.5 ${meta.grad} ${meta.shadow}`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="sm-shine pointer-events-none absolute inset-y-0 -left-full w-1/3 bg-white/40"
+                            />
+                            <Icon name="download" className="relative h-4 w-4" />
+                            <span className="relative">Download</span>
+                          </a>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -1082,6 +1308,16 @@ export default function StudentStudyMaterialsPage() {
           © 2026 Knowletive. Student Development & Management System.
         </footer>
       </div>
+
+      <StudentAssignmentModal
+        key={activeAssignmentId ?? "closed"}
+        materialId={activeAssignmentId}
+        onClose={() => setActiveAssignmentId(null)}
+        onSubmitted={() => {
+          void loadMaterials();
+          void refreshNotificationSummary();
+        }}
+      />
     </main>
   );
 }

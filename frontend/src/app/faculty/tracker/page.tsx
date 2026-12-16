@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { WorkSheet } from "xlsx-js-style";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type TrackerTask = {
   id: string;
@@ -18,6 +19,8 @@ type Student = {
   roll_number?: string | null;
   full_name: string;
   email: string;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
 };
 
 type Tracker = {
@@ -635,11 +638,21 @@ export default function FacultyTrackerPage() {
                       style={{ borderBottom: "1px solid #e5eaf2" }}
                     >
                       <td style={{ padding: 13 }}>
-                        <div style={{ fontWeight: 700 }}>
-                          {item.student.full_name}
-                        </div>
-                        <div style={{ fontSize: 12, color: "#64748b" }}>
-                          {item.student.email}
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            src={item.student.profile_pic_url ?? item.student.profile_photo_url}
+                            name={item.student.full_name}
+                            size="sm"
+                            fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                          />
+                          <div>
+                            <div style={{ fontWeight: 700 }}>
+                              {item.student.full_name}
+                            </div>
+                            <div style={{ fontSize: 12, color: "#64748b" }}>
+                              {item.student.email}
+                            </div>
+                          </div>
                         </div>
                       </td>
 

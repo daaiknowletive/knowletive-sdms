@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Batch = {
   id: string;
@@ -24,6 +25,8 @@ type EligibleStudent = {
   student_code: string;
   roll_number: string | null;
   full_name: string;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
 };
 
 type ProjectMember = {
@@ -873,19 +876,18 @@ export default function StudentProjectsPage() {
                             onChange={() => toggleMember(student.id)}
                             className="sr-only"
                           />
-                          <span
-                            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold transition ${
-                              selected
-                                ? "bg-violet-600 text-white"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {selected ? (
+                          {selected ? (
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-sm font-bold text-white transition">
                               <Icon name="check" className="h-5 w-5" />
-                            ) : (
-                              student.full_name.charAt(0).toUpperCase()
-                            )}
-                          </span>
+                            </span>
+                          ) : (
+                            <UserAvatar
+                              src={student.profile_pic_url ?? student.profile_photo_url}
+                              name={student.full_name}
+                              sizeClass="h-10 w-10"
+                              fallbackClassName="bg-slate-100 text-slate-600 font-bold"
+                            />
+                          )}
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold text-slate-800">
                               {student.full_name}

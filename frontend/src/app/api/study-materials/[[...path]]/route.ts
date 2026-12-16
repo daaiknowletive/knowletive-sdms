@@ -66,9 +66,14 @@ async function proxyRequest(
 
     const responseHeaders = new Headers();
     const responseContentType = response.headers.get("content-type");
+    const responseContentDisposition = response.headers.get("content-disposition");
 
     if (responseContentType) {
       responseHeaders.set("Content-Type", responseContentType);
+    }
+
+    if (responseContentDisposition) {
+      responseHeaders.set("Content-Disposition", responseContentDisposition);
     }
 
     responseHeaders.set("Cache-Control", "no-store");
@@ -96,6 +101,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  return proxyRequest(request, context);
+}
+
+export async function PUT(request: NextRequest, context: RouteContext) {
   return proxyRequest(request, context);
 }
 

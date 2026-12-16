@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import CollegeFacultySidebar from "@/components/college-faculty/CollegeFacultySidebar";
+import { UserAvatar } from "@/components/common/UserAvatar";
 import type { WorkSheet } from "xlsx-js-style";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
@@ -18,6 +19,8 @@ type Student = {
   student_code: string;
   roll_number?: string | null;
   full_name?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
 };
 
 type AttendanceRecord = {
@@ -101,11 +104,6 @@ function avatarGrad(name: string) {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATARS[hash % AVATARS.length];
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] || "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 function shortDate(value: string) {
@@ -1091,6 +1089,7 @@ export default function CollegeFacultyAttendancePage() {
       {
         studentId: string;
         name: string;
+        profilePhotoUrl: string | null;
         code: string;
         batches: Set<string>;
         total: number;
@@ -1111,6 +1110,8 @@ export default function CollegeFacultyAttendancePage() {
         const current = aggregates.get(record.student_id) || {
           studentId: record.student_id,
           name: student?.full_name || "Student name unavailable",
+          profilePhotoUrl:
+            student?.profile_pic_url || student?.profile_photo_url || null,
           code: student?.student_code || "",
           batches: new Set<string>(),
           total: 0,
@@ -1119,6 +1120,10 @@ export default function CollegeFacultyAttendancePage() {
           late: 0,
           halfDay: 0,
         };
+        if (!current.profilePhotoUrl && (student?.profile_pic_url || student?.profile_photo_url)) {
+          current.profilePhotoUrl =
+            student.profile_pic_url || student.profile_photo_url || null;
+        }
 
         current.total += 1;
         current.batches.add(batchName);
@@ -1497,11 +1502,14 @@ export default function CollegeFacultyAttendancePage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <span
-                              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xs font-bold text-white shadow-md ${avatarGrad(student.full_name || "Student")}`}
-                            >
-                              {initials(student.full_name || "Student")}
-                            </span>
+                            <UserAvatar
+                              src={student.profile_pic_url ?? student.profile_photo_url}
+                              name={student.full_name || "Student"}
+                              sizeClass="h-10 w-10"
+                              initialsMode="two"
+                              className="shadow-md"
+                              fallbackClassName={`bg-gradient-to-br text-xs font-bold text-white shadow-md ${avatarGrad(student.full_name || "Student")}`}
+                            />
                             <span className="font-semibold text-slate-900">
                               {student.full_name || "Student"}
                             </span>
@@ -1717,11 +1725,13 @@ export default function CollegeFacultyAttendancePage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <span
-                              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xs font-bold text-white ${avatarGrad(student.name)}`}
-                            >
-                              {initials(student.name)}
-                            </span>
+                            <UserAvatar
+                              src={student.profilePhotoUrl}
+                              name={student.name}
+                              size="md"
+                              initialsMode="two"
+                              fallbackClassName={`bg-gradient-to-br text-xs font-bold text-white ${avatarGrad(student.name)}`}
+                            />
                             <div>
                               <p className="font-semibold text-slate-900">{student.name}</p>
                               <p className="text-xs text-slate-500">

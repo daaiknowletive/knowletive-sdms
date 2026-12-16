@@ -556,6 +556,8 @@ class SpokenEnglishSubmissionResponse(BaseModel):
     evaluated_at: datetime | None = None
 
     student_name: str | None = None
+    student_profile_pic_url: str | None = None
+    profile_pic_url: str | None = None
 
     created_at: datetime
     updated_at: datetime

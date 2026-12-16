@@ -10,6 +10,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Project = {
   id: string;
@@ -32,6 +33,8 @@ type Project = {
     full_name?: string | null;
     student_code?: string | null;
     roll_number?: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
   }>;
 };
 
@@ -522,16 +525,24 @@ async function exportProjectReportExcel() {
                   key={m.id}
                   className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
                 >
-                  <div>
-                    <p className="font-semibold">
-                      {m.full_name ||
-                        "Student name unavailable"}
-                    </p>
+                  <div className="flex items-center gap-3">
+                    <UserAvatar
+                      src={m.profile_pic_url ?? m.profile_photo_url}
+                      name={m.full_name || "Student"}
+                      size="md"
+                      fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                    />
+                    <div>
+                      <p className="font-semibold">
+                        {m.full_name ||
+                          "Student name unavailable"}
+                      </p>
 
-                    <p className="text-xs text-slate-500">
-                      Code: {m.student_code || "—"} · Roll
-                      no.: {m.roll_number || "—"}
-                    </p>
+                      <p className="text-xs text-slate-500">
+                        Code: {m.student_code || "—"} · Roll
+                        no.: {m.roll_number || "—"}
+                      </p>
+                    </div>
                   </div>
 
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">
@@ -588,17 +599,25 @@ async function exportProjectReportExcel() {
                     className="rounded-xl border border-slate-200 p-4"
                   >
                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-bold">
-                          {member.full_name ||
-                            "Student name unavailable"}
-                        </h3>
+                      <div className="flex items-center gap-3">
+                        <UserAvatar
+                          src={member.profile_pic_url ?? member.profile_photo_url}
+                          name={member.full_name || "Student"}
+                          size="md"
+                          fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                        />
+                        <div>
+                          <h3 className="font-bold">
+                            {member.full_name ||
+                              "Student name unavailable"}
+                          </h3>
 
-                        <p className="text-xs text-slate-500">
-                          {member.student_code ||
-                            member.student_id}{" "}
-                          · Roll no. {member.roll_number || "—"}
-                        </p>
+                          <p className="text-xs text-slate-500">
+                            {member.student_code ||
+                              member.student_id}{" "}
+                            · Roll no. {member.roll_number || "—"}
+                          </p>
+                        </div>
                       </div>
 
                       <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">

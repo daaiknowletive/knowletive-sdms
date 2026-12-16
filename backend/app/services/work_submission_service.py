@@ -5,8 +5,9 @@ from uuid import UUID
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
+from app.models.identity import User
 from app.models.organization import Batch
 from app.models.people import (
     Faculty,
@@ -24,6 +25,8 @@ from app.models.work_submissions import (
 from app.repositories.work_submission_repository import (
     WorkSubmissionRepository,
 )
+from app.schemas.work_submissions import WorkAssignmentResponse
+from app.services.leaderboard_service import invalidate_leaderboard_cache
 from app.services.student_notification_service import StudentNotificationService
 
 
@@ -402,6 +405,7 @@ class WorkSubmissionService:
             )
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_assignment_by_id(
                 assignment.id
@@ -468,6 +472,7 @@ class WorkSubmissionService:
                     exclude_user_id=current_user.id,
                 )
             self.db.commit()
+            invalidate_leaderboard_cache()
             return self.repository.get_assignment_by_id(
                 assignment.id
             )
@@ -575,8 +580,24 @@ class WorkSubmissionService:
                 status=status,
             )
 
+            latest_by_assignment = (
+                self.repository.get_latest_submissions_for_student(
+                    student.id,
+                    [item.id for item in items],
+                )
+            )
+            now = self._now()
+            enriched_items = [
+                self._enrich_assignment_for_student(
+                    item,
+                    latest_by_assignment.get(item.id),
+                    now,
+                )
+                for item in items
+            ]
+
             return {
-                "items": items,
+                "items": enriched_items,
                 "pagination": {
                     "page": page,
                     "page_size": page_size,
@@ -612,6 +633,46 @@ class WorkSubmissionService:
                 ) // page_size,
             },
         }
+
+    def _enrich_assignment_for_student(
+        self,
+        assignment: WorkAssignment,
+        latest_submission: WorkSubmission | None,
+        now: datetime,
+    ) -> WorkAssignmentResponse:
+        base = WorkAssignmentResponse.model_validate(assignment)
+
+        if latest_submission is not None:
+            sub_status = (latest_submission.status or "SUBMITTED").upper()
+            if sub_status == "EVALUATED":
+                student_status = "EVALUATED"
+            elif sub_status == "RETURNED":
+                student_status = "RETURNED"
+            else:
+                student_status = "SUBMITTED"
+
+            return base.model_copy(
+                update={
+                    "student_status": student_status,
+                    "latest_submission_id": latest_submission.id,
+                    "latest_attempt_number": latest_submission.attempt_number,
+                    "submitted_at": latest_submission.submitted_at,
+                    "latest_marks_obtained": latest_submission.marks_obtained,
+                    "latest_feedback": latest_submission.feedback,
+                    "latest_evaluated_at": latest_submission.evaluated_at,
+                }
+            )
+
+        is_overdue = bool(
+            assignment.due_at is not None
+            and now > self._normalize_datetime(assignment.due_at)
+            and not assignment.allow_late_submissions
+        )
+        return base.model_copy(
+            update={
+                "student_status": "OVERDUE" if is_overdue else "PUBLISHED",
+            }
+        )
 
     # =========================================================
     # GET ASSIGNMENT DETAILS
@@ -668,6 +729,25 @@ class WorkSubmissionService:
             "You are not authorized to view this assignment."
         )
 
+    def get_assignment_detail(
+        self,
+        assignment_id: UUID,
+        current_user,
+    ):
+        assignment = self.get_assignment(assignment_id, current_user)
+        if self._role(current_user) == "STUDENT":
+            student = self._get_student(current_user)
+            latest = self.repository.get_latest_submission(
+                assignment.id,
+                student.id,
+            )
+            return self._enrich_assignment_for_student(
+                assignment,
+                latest,
+                self._now(),
+            )
+        return assignment
+
     # =========================================================
     # ASSIGNMENT ATTACHMENTS
     # =========================================================
@@ -709,6 +789,111 @@ class WorkSubmissionService:
                 "Unable to save assignment attachment."
             )
 
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def add_assignment_attachments(
+        self,
+        assignment_id: UUID,
+        attachments_data: list[dict],
+        current_user,
+    ) -> list[WorkAssignmentAttachment]:
+        self._require_manager(current_user)
+
+        assignment = self._get_assignment(
+            assignment_id,
+            current_user,
+        )
+
+        if assignment.status in {"CLOSED", "ARCHIVED"}:
+            raise ValueError(
+                "Attachments cannot be added to closed or archived assignments."
+            )
+
+        created: list[WorkAssignmentAttachment] = []
+        try:
+            for item in attachments_data:
+                data = dict(item)
+                data["assignment_id"] = assignment.id
+                data["uploaded_by"] = current_user.id
+                created.append(
+                    self.repository.create_assignment_attachment(data)
+                )
+
+            self.db.commit()
+            return created
+        except IntegrityError:
+            self.db.rollback()
+            raise ValueError("Unable to save assignment attachments.")
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def list_assignment_attachments(
+        self,
+        assignment_id: UUID,
+        current_user,
+    ) -> list[WorkAssignmentAttachment]:
+        assignment = self.get_assignment(assignment_id, current_user)
+        return list(assignment.attachments or [])
+
+    def get_assignment_attachment(
+        self,
+        assignment_id: UUID,
+        attachment_id: UUID,
+        current_user,
+    ) -> WorkAssignmentAttachment:
+        assignment = self.get_assignment(assignment_id, current_user)
+        attachment = next(
+            (
+                item
+                for item in (assignment.attachments or [])
+                if item.id == attachment_id
+            ),
+            None,
+        )
+        if attachment is None:
+            raise ValueError("Assignment attachment not found.")
+        return attachment
+
+    def delete_assignment_attachment(
+        self,
+        assignment_id: UUID,
+        attachment_id: UUID,
+        current_user,
+    ) -> dict:
+        self._require_manager(current_user)
+
+        assignment = self._get_assignment(
+            assignment_id,
+            current_user,
+        )
+
+        if assignment.status in {"CLOSED", "ARCHIVED"}:
+            raise ValueError(
+                "Attachments cannot be removed from closed or archived assignments."
+            )
+
+        attachment = next(
+            (
+                item
+                for item in (assignment.attachments or [])
+                if item.id == attachment_id
+            ),
+            None,
+        )
+        if attachment is None:
+            raise ValueError("Assignment attachment not found.")
+
+        storage_path = attachment.storage_path
+        try:
+            self.repository.delete_assignment_attachment(attachment)
+            self.db.commit()
+            return {
+                "message": "Attachment deleted successfully.",
+                "storage_path": storage_path,
+            }
         except Exception:
             self.db.rollback()
             raise
@@ -816,6 +1001,7 @@ class WorkSubmissionService:
                 )
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_submission_by_id(
                 submission.id
@@ -1154,6 +1340,7 @@ class WorkSubmissionService:
             )
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_submission_by_id(
                 submission.id
@@ -1184,3 +1371,196 @@ class WorkSubmissionService:
         )
 
         return submission.evaluations
+
+    # =========================================================
+    # SUBMISSION RECEIPT & FACULTY STATUS SUMMARY
+    # =========================================================
+
+    def get_submission_receipt(
+        self,
+        submission_id: UUID,
+        current_user,
+    ) -> dict:
+        submission = self.get_submission(submission_id, current_user)
+        assignment = submission.assignment
+        batch = assignment.batch if assignment else None
+        if batch is None and assignment is not None:
+            batch = self.db.get(Batch, assignment.batch_id)
+
+        student = submission.student
+        student_user = student.user if student else None
+
+        return {
+            "submission_id": submission.id,
+            "assignment_id": submission.assignment_id,
+            "assignment_title": assignment.title if assignment else "",
+            "due_at": assignment.due_at if assignment else None,
+            "max_marks": assignment.max_marks if assignment else Decimal("0"),
+            "batch_id": assignment.batch_id if assignment else batch.id,
+            "batch_name": batch.name if batch else "",
+            "batch_code": batch.code if batch else None,
+            "student_id": submission.student_id,
+            "student_name": student_user.full_name if student_user else "Student",
+            "student_email": student_user.email if student_user else "",
+            "student_code": student.student_code if student else "",
+            "roll_number": student.roll_number if student else None,
+            "profile_photo_url": student.profile_photo_url if student else None,
+            "profile_pic_url": student.profile_photo_url if student else None,
+            "attempt_number": submission.attempt_number,
+            "submitted_at": submission.submitted_at,
+            "is_late": submission.is_late,
+            "status": submission.status,
+            "submission_text": submission.submission_text,
+            "uploaded_files": list(submission.attachments or []),
+            "marks_obtained": submission.marks_obtained,
+            "feedback": submission.feedback,
+            "evaluated_at": submission.evaluated_at,
+        }
+
+    def get_assignment_status_summary(
+        self,
+        assignment_id: UUID,
+        current_user,
+    ) -> dict:
+        role = self._role(current_user)
+        if role not in {"ADMIN", "SUPER_ADMIN", "FACULTY"}:
+            raise PermissionError(
+                "Only administrators and faculty can view assignment status summaries."
+            )
+
+        assignment = self.get_assignment(assignment_id, current_user)
+        batch = self._get_batch(assignment.batch_id)
+        today = date.today()
+
+        enrolled_students = self.db.scalars(
+            select(Student)
+            .join(StudentEnrollment, StudentEnrollment.student_id == Student.id)
+            .join(User, User.id == Student.user_id)
+            .where(
+                StudentEnrollment.batch_id == batch.id,
+                StudentEnrollment.academic_year_id == batch.academic_year_id,
+                StudentEnrollment.status == "ACTIVE",
+                Student.status == "ACTIVE",
+                or_(
+                    StudentEnrollment.start_date.is_(None),
+                    StudentEnrollment.start_date <= today,
+                ),
+                or_(
+                    StudentEnrollment.end_date.is_(None),
+                    StudentEnrollment.end_date >= today,
+                ),
+            )
+            .options(joinedload(Student.user))
+            .order_by(User.full_name.asc())
+        ).unique().all()
+
+        all_submissions = self.repository.get_submissions_for_assignment(
+            assignment.id
+        )
+
+        latest_by_student: dict[UUID, WorkSubmission] = {}
+        for sub in all_submissions:
+            if sub.student_id not in latest_by_student:
+                latest_by_student[sub.student_id] = sub
+
+        student_rows: list[dict] = []
+        enrolled_ids: set[UUID] = set()
+        submitted_students_count = 0
+
+        def _eval_label(sub_status: str | None) -> str:
+            if sub_status == "EVALUATED":
+                return "Evaluated"
+            if sub_status == "RETURNED":
+                return "Returned for Revision"
+            if sub_status == "SUBMITTED":
+                return "Pending Evaluation"
+            return "Not Submitted"
+
+        for stu in enrolled_students:
+            enrolled_ids.add(stu.id)
+            latest = latest_by_student.get(stu.id)
+            if latest is not None:
+                submitted_students_count += 1
+            sub_status = latest.status if latest is not None else "NOT_SUBMITTED"
+            student_rows.append(
+                {
+                    "student_id": stu.id,
+                    "student_name": stu.user.full_name if stu.user else "Student",
+                    "student_code": stu.student_code,
+                    "roll_number": stu.roll_number,
+                    "email": stu.user.email if stu.user else "",
+                    "profile_photo_url": stu.profile_photo_url,
+                    "profile_pic_url": stu.profile_photo_url,
+                    "submission_status": sub_status,
+                    "evaluation_status": _eval_label(latest.status if latest else None),
+                    "latest_submission_id": latest.id if latest else None,
+                    "attempt_number": latest.attempt_number if latest else None,
+                    "submitted_at": latest.submitted_at if latest else None,
+                    "is_late": latest.is_late if latest else None,
+                    "submission_text": latest.submission_text if latest else None,
+                    "attachments": list(latest.attachments or []) if latest else [],
+                    "marks_obtained": latest.marks_obtained if latest else None,
+                    "feedback": latest.feedback if latest else None,
+                    "evaluated_at": latest.evaluated_at if latest else None,
+                }
+            )
+
+        for stu_id, latest in latest_by_student.items():
+            if stu_id in enrolled_ids:
+                continue
+            stu = self.db.scalar(
+                select(Student)
+                .where(Student.id == stu_id)
+                .options(joinedload(Student.user))
+            )
+            submitted_students_count += 1
+            student_rows.append(
+                {
+                    "student_id": stu_id,
+                    "student_name": stu.user.full_name if (stu and stu.user) else "Student",
+                    "student_code": stu.student_code if stu else "",
+                    "roll_number": stu.roll_number if stu else None,
+                    "email": stu.user.email if (stu and stu.user) else "",
+                    "profile_photo_url": stu.profile_photo_url if stu else None,
+                    "profile_pic_url": stu.profile_photo_url if stu else None,
+                    "submission_status": latest.status,
+                    "evaluation_status": _eval_label(latest.status),
+                    "latest_submission_id": latest.id,
+                    "attempt_number": latest.attempt_number,
+                    "submitted_at": latest.submitted_at,
+                    "is_late": latest.is_late,
+                    "submission_text": latest.submission_text,
+                    "attachments": list(latest.attachments or []),
+                    "marks_obtained": latest.marks_obtained,
+                    "feedback": latest.feedback,
+                    "evaluated_at": latest.evaluated_at,
+                }
+            )
+
+        total_students_assigned = len(student_rows)
+        not_submitted_students_count = max(
+            0,
+            total_students_assigned - submitted_students_count,
+        )
+        pending_evaluation_count = sum(
+            1 for sub in all_submissions if sub.status == "SUBMITTED"
+        )
+        evaluated_submissions_count = sum(
+            1 for sub in all_submissions if sub.status == "EVALUATED"
+        )
+        returned_submissions_count = sum(
+            1 for sub in all_submissions if sub.status == "RETURNED"
+        )
+
+        return {
+            "assignment_id": assignment.id,
+            "assignment_title": assignment.title,
+            "batch_id": assignment.batch_id,
+            "total_students_assigned": total_students_assigned,
+            "submitted_students_count": submitted_students_count,
+            "not_submitted_students_count": not_submitted_students_count,
+            "pending_evaluation_count": pending_evaluation_count,
+            "evaluated_submissions_count": evaluated_submissions_count,
+            "returned_submissions_count": returned_submissions_count,
+            "students": student_rows,
+        }

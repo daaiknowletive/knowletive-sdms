@@ -15,6 +15,7 @@ from app.schemas.attendance import (
     AttendanceCreate,
     AttendanceUpdate,
 )
+from app.services.leaderboard_service import invalidate_leaderboard_cache
 
 
 class AttendanceService:
@@ -319,6 +320,7 @@ class AttendanceService:
                         )
                 self.db.commit()
                 self.db.refresh(existing_session)
+                invalidate_leaderboard_cache()
                 return existing_session
             except IntegrityError:
                 self.db.rollback()
@@ -359,6 +361,7 @@ class AttendanceService:
 
             self.db.commit()
             self.db.refresh(session)
+            invalidate_leaderboard_cache()
 
             return session
 
@@ -580,6 +583,7 @@ class AttendanceService:
 
             self.db.commit()
             self.db.refresh(session)
+            invalidate_leaderboard_cache()
 
             return session
 

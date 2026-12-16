@@ -53,16 +53,23 @@ class StudentIssueService:
                 issue.batch_id
             )
 
+        student_obj = issue.student
+        student_pic = student_obj.profile_photo_url if student_obj else None
+        student_user_id = student_obj.user_id if student_obj else None
+
         result = {
             "id": issue.id,
             "student_id": issue.student_id,
             "batch_id": issue.batch_id,
 
             "student_name": (
-                issue.student.user.full_name
-                if issue.student and issue.student.user
+                student_obj.user.full_name
+                if student_obj and student_obj.user
                 else "Unknown Student"
             ),
+            "student_profile_pic_url": student_pic,
+            "profile_photo_url": student_pic,
+            "profile_pic_url": student_pic,
 
             "batch_name": (
                 issue.batch.name
@@ -89,19 +96,32 @@ class StudentIssueService:
             messages = self.repository.list_messages(issue.id)
 
             result["messages"] = [
-                self._message_response(message)
+                self._message_response(
+                    message,
+                    student_user_id=student_user_id,
+                    student_profile_pic_url=student_pic,
+                )
                 for message in messages
             ]
 
         return result
 
     @staticmethod
-    def _message_response(message):
+    def _message_response(
+        message,
+        student_user_id: UUID | None = None,
+        student_profile_pic_url: str | None = None,
+    ):
         """
         Return conversation message with sender name and role.
         """
 
         sender = message.sender
+        sender_pic = (
+            student_profile_pic_url
+            if student_user_id is not None and message.sender_id == student_user_id
+            else None
+        )
 
         return {
             "id": message.id,
@@ -119,6 +139,7 @@ class StudentIssueService:
                 if sender and sender.role
                 else "Unknown Role"
             ),
+            "sender_profile_pic_url": sender_pic,
 
             "message": message.message,
             "created_at": message.created_at,
@@ -408,7 +429,12 @@ class StudentIssueService:
             self.db.commit()
             self.db.refresh(message)
 
-            return self._message_response(message)
+            stu = issue.student
+            return self._message_response(
+                message,
+                student_user_id=stu.user_id if stu else None,
+                student_profile_pic_url=stu.profile_photo_url if stu else None,
+            )
 
         except Exception:
             self.db.rollback()

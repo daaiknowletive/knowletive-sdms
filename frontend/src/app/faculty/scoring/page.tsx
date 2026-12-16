@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Batch = {
   id: string;
@@ -35,6 +36,8 @@ type EligibleStudent = {
   student_code: string;
   roll_number: string | null;
   status: string;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   user: {
     full_name: string;
     email: string;
@@ -58,6 +61,8 @@ type SavedScore = {
   student?: {
     student_code?: string;
     roll_number?: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
     user?: { full_name?: string } | null;
   } | null;
   period?: { name?: string; start_date?: string; end_date?: string } | null;
@@ -815,12 +820,22 @@ export default function FacultyScoringPage() {
                     {publishedScores.map((score) => (
                       <tr key={score.id} className="align-top">
                         <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-800">
-                            {score.student?.user?.full_name || "Student name unavailable"}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {score.student?.student_code || score.student_id}
-                          </p>
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar
+                              src={score.student?.profile_pic_url ?? score.student?.profile_photo_url}
+                              name={score.student?.user?.full_name || "Student"}
+                              size="sm"
+                              fallbackClassName="bg-gradient-to-br from-violet-500 to-indigo-600 font-bold text-white"
+                            />
+                            <div>
+                              <p className="font-semibold text-slate-800">
+                                {score.student?.user?.full_name || "Student name unavailable"}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {score.student?.student_code || score.student_id}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-5 py-4 font-bold text-violet-700">
                           {Number(score.total_score).toFixed(2)}%
@@ -922,16 +937,24 @@ export default function FacultyScoringPage() {
             </p>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  {selectedStudent.user.full_name}
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Student Code: {selectedStudent.student_code}
-                  {selectedStudent.roll_number
-                    ? ` | Roll No: ${selectedStudent.roll_number}`
-                    : ""}
-                </p>
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  src={selectedStudent.profile_pic_url ?? selectedStudent.profile_photo_url}
+                  name={selectedStudent.user.full_name}
+                  size="lg"
+                  fallbackClassName="bg-gradient-to-br from-violet-500 to-indigo-600 font-bold text-white"
+                />
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    {selectedStudent.user.full_name}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Student Code: {selectedStudent.student_code}
+                    {selectedStudent.roll_number
+                      ? ` | Roll No: ${selectedStudent.roll_number}`
+                      : ""}
+                  </p>
+                </div>
               </div>
 
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">

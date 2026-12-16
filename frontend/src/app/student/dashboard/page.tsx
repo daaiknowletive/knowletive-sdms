@@ -7,6 +7,13 @@ import {
   StudentMobileNav,
   StudentSidebar,
 } from "@/components/student/StudentSidebar";
+import {
+  AssignmentProgressHeroMiniCard,
+  AssignmentProgressKpiCard,
+  AssignmentProgressProvider,
+} from "@/components/student/AssignmentProgressKpi";
+import { DashboardHeaderAvatar } from "@/components/student/LeaderboardSection";
+import { StudentProfileAvatarEditor } from "@/components/student/StudentProfileAvatarEditor";
 
 export const instant = false;
 
@@ -17,11 +24,17 @@ interface StudentUser {
   role: string;
   is_active: boolean;
   is_verified: boolean;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   absentCount?: number;
   totalLectures?: number;
   presentDays?: number;
   attendancePercent?: number;
   attendanceScore?: number;
+  submittedAssignments?: number;
+  totalAssignments?: number;
+  pendingAssignments?: number;
+  assignmentProgressPercent?: number;
 }
 
 async function fetchBackend(path: string, token: string) {
@@ -470,6 +483,13 @@ export default async function StudentDashboard() {
   const totalLectures = Number(currentUser.totalLectures ?? 0);
   const attendancePercent = Number(currentUser.attendancePercent ?? 0);
 
+  const initialAssignmentProgress = {
+    submittedAssignments: Number(currentUser.submittedAssignments ?? 0),
+    totalAssignments: Number(currentUser.totalAssignments ?? 0),
+    pendingAssignments: Number(currentUser.pendingAssignments ?? 0),
+    progressPercent: Number(currentUser.assignmentProgressPercent ?? 0),
+  };
+
   const attendanceTone: Tone =
     totalLectures === 0
       ? "slate"
@@ -512,21 +532,17 @@ export default async function StudentDashboard() {
       icon: "shield",
       tone: "blue",
     },
-    {
-      title: "Account Verification",
-      value: currentUser.is_verified ? "Verified" : "Pending",
-      description: "Your account verification status",
-      icon: "user",
-      tone: currentUser.is_verified ? "emerald" : "amber",
-    },
   ];
 
   const initial = currentUser.full_name.charAt(0).toUpperCase();
+  const currentPhotoUrl =
+    currentUser.profile_photo_url ?? currentUser.profile_pic_url ?? null;
 
   let cardIndex = 0;
 
   return (
-    <main className="min-h-screen bg-[#f3f6fc] bg-[radial-gradient(60rem_30rem_at_90%_-10%,rgba(59,130,246,0.10),transparent),radial-gradient(50rem_30rem_at_0%_35%,rgba(56,189,248,0.07),transparent)] font-[family-name:var(--font-body)] text-[#17243a] antialiased">
+    <AssignmentProgressProvider initialProgress={initialAssignmentProgress}>
+      <main className="min-h-screen bg-[#f3f6fc] bg-[radial-gradient(60rem_30rem_at_90%_-10%,rgba(59,130,246,0.10),transparent),radial-gradient(50rem_30rem_at_0%_35%,rgba(56,189,248,0.07),transparent)] font-[family-name:var(--font-body)] text-[#17243a] antialiased">
       <style>{`
         @keyframes k-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
         .k-rise{animation:k-rise .65s cubic-bezier(.22,1,.36,1) both}
@@ -538,7 +554,11 @@ export default async function StudentDashboard() {
 
       <div className="flex min-h-screen">
         {/* DESKTOP SIDEBAR */}
-        <StudentSidebar fullName={fullName} initial={initial} />
+        <StudentSidebar
+          fullName={fullName}
+          initial={initial}
+          photoUrl={currentPhotoUrl}
+        />
 
         {/* MAIN CONTENT */}
         <section className="min-w-0 flex-1">
@@ -572,9 +592,11 @@ export default async function StudentDashboard() {
                   </div>
                 </div>
 
-                <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 font-bold text-white shadow-md shadow-blue-600/30 ring-2 ring-blue-100">
-                  {initial}
-                </div>
+                <DashboardHeaderAvatar
+                  initial={initial}
+                  name={currentUser.full_name}
+                  photoUrl={currentPhotoUrl}
+                />
 
                 <form action={logout}>
                   <button
@@ -661,6 +683,7 @@ export default async function StudentDashboard() {
                         </div>
                       </div>
                     ))}
+                    <AssignmentProgressHeroMiniCard brandFontClass={BRAND_FONT} />
                   </div>
                 </div>
 
@@ -779,9 +802,7 @@ export default async function StudentDashboard() {
                 <article
                   key={metric.title}
                   style={{ animationDelay: `${i * 70}ms` }}
-                  className={`${CARD} k-rise group relative overflow-hidden p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(30,64,140,0.35)] ${
-                    i === 2 ? "sm:col-span-2 xl:col-span-1" : ""
-                  }`}
+                  className={`${CARD} k-rise group relative overflow-hidden p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(30,64,140,0.35)]`}
                 >
                   <div
                     aria-hidden="true"
@@ -821,6 +842,53 @@ export default async function StudentDashboard() {
                   </div>
                 </article>
               ))}
+              <AssignmentProgressKpiCard
+                cardClass={CARD}
+                brandFontClass={BRAND_FONT}
+              />
+            </div>
+
+            {/* STUDENT LEADERBOARD LINK */}
+            <div className="mt-6">
+              <Link
+                href="/student/leaderboard"
+                className={`${CARD} group flex items-center justify-between gap-4 px-6 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-[0_4px_12px_rgba(15,28,51,0.06),0_16px_36px_-14px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
+              >
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70 transition-colors group-hover:bg-amber-100/80">
+                    <svg
+                      className="h-5 w-5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                      <path d="M4 22h16" />
+                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      className={`${BRAND_FONT} text-base font-bold tracking-tight text-slate-900 sm:text-lg`}
+                    >
+                      Leaderboard
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                      View live batch rankings, top performers, and overall standings
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 transition-all duration-200 group-hover:translate-x-0.5 group-hover:bg-blue-600 group-hover:text-white">
+                  <Icon name="arrow" className="h-5 w-5" />
+                </span>
+              </Link>
             </div>
 
             {/* STUDENT MODULES + ACCOUNT */}
@@ -905,27 +973,39 @@ export default async function StudentDashboard() {
               </section>
 
               {/* ACCOUNT INFORMATION */}
-              <section className={`${CARD} self-start overflow-hidden`}>
+              <section id="my-profile" className={`${CARD} self-start overflow-hidden`}>
                 <div className="relative bg-gradient-to-br from-[#0e2a6b] to-[#2563eb] px-6 pb-12 pt-6 text-white">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full border border-white/15 shadow-[0_0_0_26px_rgba(255,255,255,0.04)]"
                   />
-                  <h3
-                    className={`${BRAND_FONT} relative font-bold tracking-[-0.03em]`}
-                  >
-                    My Account Information
-                  </h3>
+                  <div className="relative flex items-start justify-between gap-2">
+                    <div>
+                      <h3
+                        className={`${BRAND_FONT} font-bold tracking-[-0.03em]`}
+                      >
+                        My Account Information
+                      </h3>
 
-                  <p className="relative mt-1 text-xs text-blue-100/80">
-                    Your registered student account details
-                  </p>
+                      <p className="mt-1 text-xs text-blue-100/80">
+                        Your registered student account details
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/student/profile"
+                      className="shrink-0 rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/20"
+                    >
+                      My Profile →
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="px-6 pb-6">
-                  <div className="relative z-10 -mt-9 grid h-[72px] w-[72px] place-items-center rounded-2xl border-4 border-white bg-gradient-to-br from-blue-500 to-blue-700 text-2xl font-bold text-white shadow-lg shadow-blue-600/30">
-                    {initial}
-                  </div>
+                  <StudentProfileAvatarEditor
+                    studentName={currentUser.full_name}
+                    initialPhotoUrl={currentPhotoUrl}
+                  />
 
                   <div className="mt-5 space-y-5">
                     <div>
@@ -1000,5 +1080,6 @@ export default async function StudentDashboard() {
         </section>
       </div>
     </main>
+    </AssignmentProgressProvider>
   );
 }

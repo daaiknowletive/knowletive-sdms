@@ -90,6 +90,8 @@ class FacultyTrackerStudentResponse(BaseModel):
     roll_number: str | None = None
     full_name: str
     email: str
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
 
 
 class FacultyTrackerSubmissionItem(BaseModel):

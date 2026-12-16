@@ -5,12 +5,17 @@ import math
 from fastapi import (
     APIRouter,
     Depends,
+    File,
     HTTPException,
     Query,
+    UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.config import settings, validate_external_portal_url
 from app.core.dependencies import (
     get_current_user,
     require_permissions,
@@ -24,9 +29,11 @@ from app.schemas.students import (
     AvailableStudentUsersResponse,
     StudentCreate,
     StudentListResponse,
+    StudentProfilePicResponse,
     StudentRead,
     StudentUpdate,
 )
+from app.services.profile_photo_service import ProfilePhotoService
 from app.schemas.student_enrollment import (
     StudentEnrollmentCreate,
     StudentEnrollmentListResponse,
@@ -93,6 +100,97 @@ def get_my_student_profile(
     )
     payload = StudentRead.model_validate(student)
     return payload.model_copy(update=summary)
+
+
+@router.post(
+    "/me/profile-pic",
+    response_model=StudentProfilePicResponse,
+)
+def upload_my_profile_pic(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return ProfilePhotoService(db).upload_my_profile_pic(file, current_user)
+
+
+@router.delete(
+    "/me/profile-pic",
+    response_model=StudentProfilePicResponse,
+)
+def delete_my_profile_pic(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return ProfilePhotoService(db).delete_my_profile_pic(current_user)
+
+
+@router.get(
+    "/profile-pic/file/{student_id}/{filename}",
+)
+def get_student_profile_pic_file(
+    student_id: UUID,
+    filename: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    file_path = ProfilePhotoService(db).get_profile_pic_file(
+        student_id,
+        filename,
+        current_user,
+    )
+    return FileResponse(
+        path=file_path,
+        media_type="image/webp",
+        headers={
+            "Cache-Control": "private, max-age=86400, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+class SelfStudyPortalStatus(BaseModel):
+    configured: bool
+    url: str | None = None
+
+
+class SelfStudyPortalsResponse(BaseModel):
+    java_mastery: SelfStudyPortalStatus
+    data_analysis_mastery: SelfStudyPortalStatus
+
+
+@router.get(
+    "/me/self-study-portals",
+    response_model=SelfStudyPortalsResponse,
+)
+def get_my_self_study_portals(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.is_active or (
+        not current_user.role
+        or current_user.role.code.upper() != RoleCode.STUDENT.value
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only active students can access Self Study portal links.",
+        )
+
+    StudentService(db).get_my_profile(current_user)
+
+    java_url = validate_external_portal_url(settings.JAVA_MASTERY_URL)
+    data_url = validate_external_portal_url(settings.DATA_ANALYSIS_MASTERY_URL)
+
+    return SelfStudyPortalsResponse(
+        java_mastery=SelfStudyPortalStatus(
+            configured=java_url is not None,
+            url=java_url,
+        ),
+        data_analysis_mastery=SelfStudyPortalStatus(
+            configured=data_url is not None,
+            url=data_url,
+        ),
+    )
 
 
 @router.get(

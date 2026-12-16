@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Student = {
   student_id: string;
@@ -9,6 +10,9 @@ type Student = {
   roll_number: string | null;
   student_name: string;
   student_status: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_id: string;
   batch_name: string;
   batch_code: string | null;
@@ -56,6 +60,9 @@ type TimelineResponse = {
     student_name: string;
     roll_number: string | null;
     status: string;
+    student_profile_pic_url?: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
   };
   total_events: number;
   timeline: ActivityEvent[];
@@ -747,9 +754,16 @@ export default function StudentActivityPage() {
                   </div>
 
                   <div className="px-5 pb-5">
-                    <span className="relative z-10 -mt-7 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-xl font-bold text-white shadow-lg shadow-blue-600/30 ring-4 ring-white transition group-hover:scale-105">
-                      {(student.student_name || "?").charAt(0).toUpperCase()}
-                    </span>
+                    <div className="relative z-10 -mt-7 w-fit transition group-hover:scale-105">
+                      <UserAvatar
+                        src={student.student_profile_pic_url ?? student.profile_pic_url ?? student.profile_photo_url}
+                        name={student.student_name || "?"}
+                        sizeClass="h-14 w-14"
+                        shapeClass="rounded-2xl"
+                        className="shadow-lg shadow-blue-600/30 ring-4 ring-white"
+                        fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 text-xl font-bold text-white shadow-lg shadow-blue-600/30 ring-4 ring-white"
+                      />
+                    </div>
 
                     <h3 className="mt-3 truncate text-base font-bold tracking-tight text-slate-900">
                       {student.student_name}
@@ -840,15 +854,27 @@ export default function StudentActivityPage() {
               <div className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
-                  <span className="relative z-10 -mt-12 grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-2xl font-bold text-white shadow-xl shadow-blue-600/30 ring-4 ring-white">
-                    {(
-                      timelineData?.student.student_name ||
-                      selectedStudent?.student_name ||
-                      "S"
-                    )
-                      .charAt(0)
-                      .toUpperCase()}
-                  </span>
+                  <div className="relative z-10 -mt-12 shrink-0">
+                    <UserAvatar
+                      src={
+                        timelineData?.student.student_profile_pic_url ??
+                        timelineData?.student.profile_pic_url ??
+                        timelineData?.student.profile_photo_url ??
+                        selectedStudent?.student_profile_pic_url ??
+                        selectedStudent?.profile_pic_url ??
+                        selectedStudent?.profile_photo_url
+                      }
+                      name={
+                        timelineData?.student.student_name ||
+                        selectedStudent?.student_name ||
+                        "S"
+                      }
+                      sizeClass="h-16 w-16"
+                      shapeClass="rounded-2xl"
+                      className="shadow-xl shadow-blue-600/30 ring-4 ring-white"
+                      fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 text-2xl font-bold text-white shadow-xl shadow-blue-600/30 ring-4 ring-white"
+                    />
+                  </div>
 
                   <div>
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">

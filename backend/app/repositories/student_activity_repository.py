@@ -44,6 +44,7 @@ class StudentActivityRepository:
                 Student.student_code,
                 Student.roll_number,
                 Student.status.label("student_status"),
+                Student.profile_photo_url,
                 User.full_name.label("student_name"),
                 Batch.id.label("batch_id"),
                 Batch.name.label("batch_name"),

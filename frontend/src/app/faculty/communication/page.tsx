@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState, FormEvent } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Message = {
   id: string;
@@ -10,6 +11,7 @@ type Message = {
   sender_id: string;
   sender_name: string;
   sender_role: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 };
@@ -18,6 +20,9 @@ type Conversation = {
   id: string;
   student_id: string;
   student_name: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_id: string;
   batch_name: string;
   faculty_names: string[];
@@ -290,14 +295,22 @@ export default function FacultyCommunicationPage() {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-bold">
-                          {item.student_name}
-                        </p>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <UserAvatar
+                          src={item.student_profile_pic_url ?? item.profile_pic_url ?? item.profile_photo_url}
+                          name={item.student_name}
+                          size="md"
+                          fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-bold">
+                            {item.student_name}
+                          </p>
 
-                        <p className="mt-1 text-xs text-slate-500">
-                          {item.batch_name}
-                        </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {item.batch_name}
+                          </p>
+                        </div>
                       </div>
 
                       {item.unread_count > 0 && (
@@ -339,14 +352,22 @@ export default function FacultyCommunicationPage() {
               <>
                 <div className="border-b border-slate-200 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-bold">
-                        {selected.student_name}
-                      </h2>
+                    <div className="flex items-center gap-3">
+                      <UserAvatar
+                        src={selected.student_profile_pic_url ?? selected.profile_pic_url ?? selected.profile_photo_url}
+                        name={selected.student_name}
+                        size="lg"
+                        fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                      />
+                      <div>
+                        <h2 className="text-lg font-bold">
+                          {selected.student_name}
+                        </h2>
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        Batch: {selected.batch_name}
-                      </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Batch: {selected.batch_name}
+                        </p>
+                      </div>
                     </div>
 
                     <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
@@ -381,16 +402,36 @@ export default function FacultyCommunicationPage() {
                     selected.messages.map((item) => {
                       const mine =
                         item.sender_role.toUpperCase() === "FACULTY";
+                      const isStudentSender =
+                        item.sender_role.toUpperCase() === "STUDENT";
+                      const senderAvatar =
+                        item.sender_profile_pic_url ??
+                        (isStudentSender
+                          ? selected.student_profile_pic_url ??
+                            selected.profile_pic_url ??
+                            selected.profile_photo_url
+                          : null);
 
                       return (
                         <div
                           key={item.id}
-                          className={`flex ${
-                            mine ? "justify-end" : "justify-start"
+                          className={`flex items-end gap-2.5 ${
+                            mine ? "flex-row-reverse" : "flex-row"
                           }`}
                         >
+                          <UserAvatar
+                            src={senderAvatar}
+                            name={item.sender_name}
+                            size="md"
+                            className="shadow-sm ring-2 ring-white"
+                            fallbackClassName={
+                              mine
+                                ? "bg-gradient-to-br from-blue-500 to-blue-700 font-bold text-white shadow-sm ring-2 ring-white"
+                                : "bg-gradient-to-br from-emerald-500 to-teal-600 font-bold text-white shadow-sm ring-2 ring-white"
+                            }
+                          />
                           <div
-                            className={`max-w-[88%] rounded-2xl border p-4 shadow-sm sm:max-w-[75%] ${
+                            className={`max-w-[82%] rounded-2xl border p-4 shadow-sm sm:max-w-[72%] ${
                               mine
                                 ? "border-blue-700 bg-[#173b70] text-white"
                                 : "border-slate-200 bg-white text-slate-800"

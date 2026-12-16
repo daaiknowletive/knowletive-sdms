@@ -86,6 +86,17 @@ const navigationItems: NavItem[] = [
     label: "Scoring & Activities",
     icon: (
       <svg {...svgProps}>
+        <path d="M4 19V5M4 19h16" />
+        <path d="m7 15 4-4 3 2 5-6" />
+        <path d="M16 7h3v3" />
+      </svg>
+    ),
+  },
+  {
+    href: "/college-faculty/leaderboard",
+    label: "Student Leaderboard",
+    icon: (
+      <svg {...svgProps}>
         <path d="M8 21h8M12 17v4" />
         <path d="M7 4h10v5a5 5 0 01-10 0V4z" />
         <path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3" />

@@ -193,8 +193,18 @@ class CommunicationService:
 
         return conversation
 
-    def _message_response(self, message):
+    def _message_response(
+        self,
+        message,
+        student_user_id: UUID | None = None,
+        student_profile_pic_url: str | None = None,
+    ):
         sender = message.sender
+        sender_pic = (
+            student_profile_pic_url
+            if student_user_id is not None and message.sender_id == student_user_id
+            else None
+        )
 
         return {
             "id": message.id,
@@ -208,6 +218,7 @@ class CommunicationService:
                 if sender and sender.role
                 else "Unknown Role"
             ),
+            "sender_profile_pic_url": sender_pic,
             "message": message.message,
             "created_at": message.created_at,
         }
@@ -231,15 +242,21 @@ class CommunicationService:
             conversation.id
         )
 
+        student_obj = conversation.student
+        student_pic = student_obj.profile_photo_url if student_obj else None
+        student_user_id = student_obj.user_id if student_obj else None
+
         result = {
             "id": conversation.id,
             "student_id": conversation.student_id,
             "student_name": (
-                conversation.student.user.full_name
-                if conversation.student
-                and conversation.student.user
+                student_obj.user.full_name
+                if student_obj and student_obj.user
                 else "Unknown Student"
             ),
+            "student_profile_pic_url": student_pic,
+            "profile_photo_url": student_pic,
+            "profile_pic_url": student_pic,
             "batch_id": conversation.batch_id,
             "batch_name": (
                 conversation.batch.name
@@ -265,7 +282,11 @@ class CommunicationService:
 
         if include_messages:
             result["messages"] = [
-                self._message_response(message)
+                self._message_response(
+                    message,
+                    student_user_id=student_user_id,
+                    student_profile_pic_url=student_pic,
+                )
                 for message in self.repository.list_messages(
                     conversation.id
                 )
@@ -412,6 +433,11 @@ class CommunicationService:
             result = []
             for conversation in conversations:
                 last_msg = last_messages.get(conversation.id)
+                student_pic = (
+                    conversation.student.profile_photo_url
+                    if conversation.student
+                    else None
+                )
                 result.append(
                     {
                         "id": conversation.id,
@@ -422,6 +448,9 @@ class CommunicationService:
                             and conversation.student.user
                             else "Unknown Student"
                         ),
+                        "student_profile_pic_url": student_pic,
+                        "profile_photo_url": student_pic,
+                        "profile_pic_url": student_pic,
                         "batch_id": conversation.batch_id,
                         "batch_name": (
                             conversation.batch.name
@@ -548,7 +577,12 @@ class CommunicationService:
             self.db.commit()
             self.db.refresh(message)
 
-            return self._message_response(message)
+            student_obj = conversation.student
+            return self._message_response(
+                message,
+                student_user_id=student_obj.user_id if student_obj else None,
+                student_profile_pic_url=student_obj.profile_photo_url if student_obj else None,
+            )
 
         except Exception:
             self.db.rollback()

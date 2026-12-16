@@ -250,7 +250,15 @@ class EligibleStudentResponse(BaseModel):
     student_code: str
     roll_number: str | None = None
     status: str
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
     user: EligibleStudentUserResponse
+
+    @model_validator(mode="after")
+    def sync_profile_pic(self):
+        if self.profile_pic_url is None and self.profile_photo_url is not None:
+            self.profile_pic_url = self.profile_photo_url
+        return self
 
 # =========================================================
 # STUDENT SCORE DETAIL SCHEMAS
@@ -346,7 +354,15 @@ class ScoreStudentResponse(BaseModel):
 
     student_code: str
     roll_number: str | None = None
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
     user: ScorePersonUserResponse
+
+    @model_validator(mode="after")
+    def sync_profile_pic(self):
+        if self.profile_pic_url is None and self.profile_photo_url is not None:
+            self.profile_pic_url = self.profile_photo_url
+        return self
 
 
 class ScoreFacultyResponse(BaseModel):

@@ -116,6 +116,8 @@ class ProjectMemberResponse(BaseModel):
     full_name: str | None = None
     student_code: str | None = None
     roll_number: str | None = None
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -124,6 +126,7 @@ class ProjectMemberResponse(BaseModel):
             return value
         student = getattr(value, "student", None)
         user = getattr(student, "user", None) if student else None
+        photo_url = getattr(student, "profile_photo_url", None) if student else None
         return {
             "id": value.id,
             "project_id": value.project_id,
@@ -135,6 +138,8 @@ class ProjectMemberResponse(BaseModel):
             "full_name": getattr(user, "full_name", None),
             "student_code": getattr(student, "student_code", None),
             "roll_number": getattr(student, "roll_number", None),
+            "profile_photo_url": photo_url,
+            "profile_pic_url": photo_url,
         }
 
 
@@ -817,6 +822,8 @@ class ProjectEligibleStudentResponse(BaseModel):
     student_code: str
     roll_number: str | None = None
     full_name: str
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
 
 
 class ProjectEligibleStudentsResponse(BaseModel):

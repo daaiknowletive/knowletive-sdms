@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, FormEvent } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type IssueStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 
@@ -11,6 +12,7 @@ type IssueMessage = {
   sender_id: string;
   sender_name?: string;
   sender_role?: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 };
@@ -20,6 +22,9 @@ type Issue = {
   student_id: string;
   batch_id: string;
   student_name?: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_name?: string;
   faculty_name?: string;
   category: string;
@@ -536,9 +541,13 @@ export default function FacultyIssuesPage() {
                       <p className="font-semibold text-slate-900">{issue.subject}</p>
 
                       <div className="mt-3 flex items-center gap-2.5">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-[11px] font-bold text-white shadow-sm ring-2 ring-white">
-                          {(issue.student_name || "?").charAt(0).toUpperCase()}
-                        </span>
+                        <UserAvatar
+                          src={issue.student_profile_pic_url ?? issue.profile_pic_url ?? issue.profile_photo_url}
+                          name={issue.student_name || "?"}
+                          size="xs"
+                          className="shadow-sm ring-2 ring-white"
+                          fallbackClassName="bg-gradient-to-br from-emerald-500 to-teal-600 text-[11px] font-bold text-white shadow-sm ring-2 ring-white"
+                        />
                         <div className="min-w-0 text-xs">
                           <p className="truncate font-semibold text-slate-800">
                             {issue.student_name || "Unknown Student"}
@@ -686,9 +695,13 @@ export default function FacultyIssuesPage() {
 
                 <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 transition hover:border-blue-100 hover:bg-blue-50/40">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-sm font-bold text-white shadow-md ring-2 ring-white">
-                      {(selectedIssue.student_name || "?").charAt(0).toUpperCase()}
-                    </span>
+                    <UserAvatar
+                      src={selectedIssue.student_profile_pic_url ?? selectedIssue.profile_pic_url ?? selectedIssue.profile_photo_url}
+                      name={selectedIssue.student_name || "?"}
+                      sizeClass="h-11 w-11"
+                      className="shadow-md ring-2 ring-white"
+                      fallbackClassName="bg-gradient-to-br from-emerald-500 to-teal-600 text-sm font-bold text-white shadow-md ring-2 ring-white"
+                    />
                     <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                         Student Name
@@ -805,15 +818,24 @@ export default function FacultyIssuesPage() {
                           key={message.id}
                           className={`flex items-end gap-2.5 ${fromStudent ? "flex-row" : "flex-row-reverse"}`}
                         >
-                          <span
-                            className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white shadow-md ring-2 ring-white ${
+                          <UserAvatar
+                            src={
+                              message.sender_profile_pic_url ??
+                              (fromStudent
+                                ? selectedIssue.student_profile_pic_url ??
+                                  selectedIssue.profile_pic_url ??
+                                  selectedIssue.profile_photo_url
+                                : null)
+                            }
+                            name={senderName}
+                            size="md"
+                            className="shadow-md ring-2 ring-white"
+                            fallbackClassName={`font-bold text-white shadow-md ring-2 ring-white ${
                               fromStudent
                                 ? "bg-gradient-to-br from-emerald-500 to-teal-600"
                                 : "bg-gradient-to-br from-blue-500 to-blue-700"
                             }`}
-                          >
-                            {senderName.charAt(0).toUpperCase() || "U"}
-                          </span>
+                          />
 
                           <div
                             className={`max-w-[85%] rounded-2xl p-3.5 shadow-sm sm:max-w-[75%] ${

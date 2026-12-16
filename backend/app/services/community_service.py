@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.community import CommunityPostAttachment
@@ -344,6 +344,19 @@ class CommunityService:
     # RESPONSE SERIALIZATION
     # -----------------------------------------------------
 
+    def _student_photos_for_user_ids(self, user_ids: set[UUID]) -> dict[UUID, str]:
+        if not user_ids:
+            return {}
+        rows = (
+            self.db.query(Student.user_id, Student.profile_photo_url)
+            .filter(
+                Student.user_id.in_(list(user_ids)),
+                Student.profile_photo_url.is_not(None),
+            )
+            .all()
+        )
+        return {uid: url for uid, url in rows if url}
+
     def _post_response(
         self,
         post: CommunityPost,
@@ -351,6 +364,7 @@ class CommunityService:
         like_count: int | None = None,
         comment_count: int | None = None,
         is_liked: bool | None = None,
+        author_profile_pic_url: str | None = None,
     ) -> dict:
         batch_ids = [
             item.batch_id for item in post.batches
@@ -392,6 +406,7 @@ class CommunityService:
             "author_name": (
                 post.author.full_name if post.author else "Unknown"
             ),
+            "author_profile_pic_url": author_profile_pic_url,
             "title": post.title,
             "description": post.description,
             "category": post.category,
@@ -407,7 +422,11 @@ class CommunityService:
             "is_liked": is_liked,
         }
 
-    def _comment_response(self, comment: CommunityComment) -> dict:
+    def _comment_response(
+        self,
+        comment: CommunityComment,
+        user_profile_pic_url: str | None = None,
+    ) -> dict:
         return {
             "id": comment.id,
             "post_id": comment.post_id,
@@ -415,6 +434,7 @@ class CommunityService:
             "user_name": (
                 comment.user.full_name if comment.user else "Unknown"
             ),
+            "user_profile_pic_url": user_profile_pic_url,
             "parent_comment_id": comment.parent_comment_id,
             "content": comment.content,
             "is_deleted": comment.is_deleted,
@@ -576,20 +596,30 @@ class CommunityService:
         )
 
         post_ids = [post.id for post in posts]
+        author_ids = {post.author_id for post in posts if post.author_id}
+        author_photos = self._student_photos_for_user_ids(author_ids)
         like_counts: dict[UUID, int] = {}
         comment_counts: dict[UUID, int] = {}
         liked_post_ids: set[UUID] = set()
 
         if post_ids:
-            like_counts = dict(
+            like_rows = (
                 self.db.query(
                     CommunityPostLike.post_id,
                     func.count(CommunityPostLike.id),
+                    func.max(
+                        case(
+                            (CommunityPostLike.user_id == current_user.id, 1),
+                            else_=0,
+                        )
+                    ),
                 )
                 .filter(CommunityPostLike.post_id.in_(post_ids))
                 .group_by(CommunityPostLike.post_id)
                 .all()
             )
+            like_counts = {post_id: count for post_id, count, _ in like_rows}
+            liked_post_ids = {post_id for post_id, _, liked in like_rows if liked}
             comment_counts = dict(
                 self.db.query(
                     CommunityComment.post_id,
@@ -602,17 +632,6 @@ class CommunityService:
                 .group_by(CommunityComment.post_id)
                 .all()
             )
-            liked_post_ids = {
-                row[0]
-                for row in (
-                    self.db.query(CommunityPostLike.post_id)
-                    .filter(
-                        CommunityPostLike.post_id.in_(post_ids),
-                        CommunityPostLike.user_id == current_user.id,
-                    )
-                    .all()
-                )
-            }
 
         return {
             "items": [
@@ -622,6 +641,7 @@ class CommunityService:
                     like_count=like_counts.get(post.id, 0),
                     comment_count=comment_counts.get(post.id, 0),
                     is_liked=post.id in liked_post_ids,
+                    author_profile_pic_url=author_photos.get(post.author_id),
                 )
                 for post in posts
             ],
@@ -916,7 +936,11 @@ class CommunityService:
             self.db.commit()
             self.db.refresh(comment)
 
-            return self._comment_response(comment)
+            photos = self._student_photos_for_user_ids({comment.user_id})
+            return self._comment_response(
+                comment,
+                user_profile_pic_url=photos.get(comment.user_id),
+            )
 
         except Exception:
             self.db.rollback()
@@ -1077,20 +1101,30 @@ class CommunityService:
         )
 
         post_ids = [post.id for post in posts]
+        author_ids = {post.author_id for post in posts if post.author_id}
+        author_photos = self._student_photos_for_user_ids(author_ids)
         like_counts: dict[UUID, int] = {}
         comment_counts: dict[UUID, int] = {}
         liked_post_ids: set[UUID] = set()
 
         if post_ids:
-            like_counts = dict(
+            like_rows = (
                 self.db.query(
                     CommunityPostLike.post_id,
                     func.count(CommunityPostLike.id),
+                    func.max(
+                        case(
+                            (CommunityPostLike.user_id == current_user.id, 1),
+                            else_=0,
+                        )
+                    ),
                 )
                 .filter(CommunityPostLike.post_id.in_(post_ids))
                 .group_by(CommunityPostLike.post_id)
                 .all()
             )
+            like_counts = {post_id: count for post_id, count, _ in like_rows}
+            liked_post_ids = {post_id for post_id, _, liked in like_rows if liked}
             comment_counts = dict(
                 self.db.query(
                     CommunityComment.post_id,
@@ -1103,17 +1137,6 @@ class CommunityService:
                 .group_by(CommunityComment.post_id)
                 .all()
             )
-            liked_post_ids = {
-                row[0]
-                for row in (
-                    self.db.query(CommunityPostLike.post_id)
-                    .filter(
-                        CommunityPostLike.post_id.in_(post_ids),
-                        CommunityPostLike.user_id == current_user.id,
-                    )
-                    .all()
-                )
-            }
 
         return {
             "items": [
@@ -1123,6 +1146,7 @@ class CommunityService:
                     like_count=like_counts.get(post.id, 0),
                     comment_count=comment_counts.get(post.id, 0),
                     is_liked=post.id in liked_post_ids,
+                    author_profile_pic_url=author_photos.get(post.author_id),
                 )
                 for post in posts
             ],
@@ -1454,7 +1478,11 @@ class CommunityService:
             self.db.commit()
             self.db.refresh(comment)
 
-            return self._comment_response(comment)
+            photos = self._student_photos_for_user_ids({comment.user_id})
+            return self._comment_response(
+                comment,
+                user_profile_pic_url=photos.get(comment.user_id),
+            )
 
         except Exception:
             self.db.rollback()
@@ -1518,11 +1546,23 @@ class CommunityService:
                 ).append(reply)
 
         items = []
+        commenter_ids: set[UUID] = {c.user_id for c in comments if c.user_id}
+        for comment in comments:
+            for reply in replies_by_parent.get(comment.id, []):
+                if reply.user_id:
+                    commenter_ids.add(reply.user_id)
+        user_photos = self._student_photos_for_user_ids(commenter_ids)
 
         for comment in comments:
-            item = self._comment_response(comment)
+            item = self._comment_response(
+                comment,
+                user_profile_pic_url=user_photos.get(comment.user_id),
+            )
             item["replies"] = [
-                self._comment_response(reply)
+                self._comment_response(
+                    reply,
+                    user_profile_pic_url=user_photos.get(reply.user_id),
+                )
                 for reply in replies_by_parent.get(comment.id, [])
             ]
             items.append(item)
@@ -1578,7 +1618,11 @@ class CommunityService:
         try:
             self.db.commit()
             self.db.refresh(comment)
-            return self._comment_response(comment)
+            photos = self._student_photos_for_user_ids({comment.user_id})
+            return self._comment_response(
+                comment,
+                user_profile_pic_url=photos.get(comment.user_id),
+            )
 
         except Exception:
             self.db.rollback()

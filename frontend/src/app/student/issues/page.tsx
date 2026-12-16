@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState, FormEvent } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
+import { useStudentProfile } from "@/components/student/StudentProfileContext";
 
 type IssueStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 
@@ -11,6 +13,7 @@ type IssueMessage = {
   sender_id: string;
   sender_name?: string;
   sender_role?: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 };
@@ -18,6 +21,7 @@ type IssueMessage = {
 type Issue = {
   id: string;
   student_id: string;
+  student_profile_pic_url?: string | null;
   batch_id: string;
   category: string;
   subject: string;
@@ -168,6 +172,8 @@ async function readResponse<T>(response: Response): Promise<T> {
 }
 
 export default function StudentIssuesPage() {
+  const studentProfile = useStudentProfile();
+  const profilePhotoUrl = studentProfile?.profilePhotoUrl ?? null;
   const [issues, setIssues] = useState<Issue[]>([]);
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   const [loading, setLoading] = useState(true);
@@ -766,24 +772,26 @@ export default function StudentIssuesPage() {
                       const senderRole = (message.sender_role || (mine ? "STUDENT" : "FACULTY"))
                         .replaceAll("_", " ")
                         .toUpperCase();
-                      const senderInitial = senderName.trim().charAt(0).toUpperCase() || "U";
+                      const senderAvatarSrc =
+                        message.sender_profile_pic_url ?? (mine ? profilePhotoUrl : null);
 
                       return (
                         <div
                           key={message.id}
                           className={`flex items-end gap-2.5 ${mine ? "flex-row-reverse" : "flex-row"}`}
                         >
-                          <span
-                            aria-label={senderName}
+                          <UserAvatar
+                            src={senderAvatarSrc}
+                            name={senderName}
+                            sizeClass="h-9 w-9 text-xs"
                             title={senderName}
-                            className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-bold text-white shadow-md ring-2 ring-white ${
+                            className="shadow-sm ring-1 ring-slate-200/80"
+                            fallbackClassName={`font-bold text-white shadow-sm ${
                               mine
-                                ? "bg-gradient-to-br from-blue-500 to-blue-700"
+                                ? "bg-gradient-to-br from-blue-600 to-blue-700"
                                 : "bg-gradient-to-br from-violet-500 to-indigo-600"
                             }`}
-                          >
-                            {senderInitial}
-                          </span>
+                          />
 
                           <div
                             className={`max-w-[88%] rounded-2xl p-3.5 shadow-sm sm:max-w-[78%] ${

@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 interface Message {
   id: string;
   sender_id: string;
   sender_name: string;
   sender_role: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 }
@@ -16,6 +18,9 @@ interface Conversation {
   id: string;
   student_id: string;
   student_name: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_id: string;
   batch_name: string;
   faculty_names: string[];
@@ -334,9 +339,13 @@ export default function SuperAdminCommunicationPage() {
                       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-blue-500 to-indigo-500" />
                     )}
 
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-2 ring-white">
-                      {(item.student_name || "?").charAt(0).toUpperCase()}
-                    </span>
+                    <UserAvatar
+                      src={item.student_profile_pic_url ?? item.profile_pic_url ?? item.profile_photo_url}
+                      name={item.student_name || "?"}
+                      sizeClass="h-11 w-11"
+                      className="shadow-md shadow-blue-600/25 ring-2 ring-white"
+                      fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-2 ring-white"
+                    />
 
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
@@ -390,9 +399,13 @@ export default function SuperAdminCommunicationPage() {
                 <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-base font-bold text-white shadow-md shadow-blue-600/25 ring-4 ring-blue-100">
-                        {(selected.student_name || "?").charAt(0).toUpperCase()}
-                      </span>
+                      <UserAvatar
+                        src={selected.student_profile_pic_url ?? selected.profile_pic_url ?? selected.profile_photo_url}
+                        name={selected.student_name || "?"}
+                        size="lg"
+                        className="shadow-md shadow-blue-600/25 ring-4 ring-blue-100"
+                        fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 text-base font-bold text-white shadow-md shadow-blue-600/25 ring-4 ring-blue-100"
+                      />
 
                       <div>
                         <h2 className="font-bold tracking-tight text-slate-900">
@@ -453,17 +466,26 @@ export default function SuperAdminCommunicationPage() {
                             isAdmin ? "flex-row-reverse" : "flex-row"
                           }`}
                         >
-                          <span
-                            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold text-white shadow-md ring-2 ring-white ${
+                          <UserAvatar
+                            src={
+                              item.sender_profile_pic_url ??
+                              (isStudent
+                                ? selected.student_profile_pic_url ??
+                                  selected.profile_pic_url ??
+                                  selected.profile_photo_url
+                                : null)
+                            }
+                            name={item.sender_name || "?"}
+                            size="sm"
+                            className="shadow-md ring-2 ring-white"
+                            fallbackClassName={`text-xs font-bold text-white shadow-md ring-2 ring-white ${
                               isAdmin
                                 ? "bg-gradient-to-br from-violet-500 to-indigo-600"
                                 : isStudent
                                   ? "bg-gradient-to-br from-blue-500 to-blue-700"
                                   : "bg-gradient-to-br from-emerald-500 to-teal-600"
                             }`}
-                          >
-                            {(item.sender_name || "?").charAt(0).toUpperCase()}
-                          </span>
+                          />
 
                           <article
                             className={`max-w-[85%] rounded-2xl p-3.5 shadow-sm sm:max-w-[70%] ${

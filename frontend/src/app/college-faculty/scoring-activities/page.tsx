@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import CollegeFacultySidebar from "@/components/college-faculty/CollegeFacultySidebar";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 export const instant = false;
 
@@ -51,6 +52,8 @@ interface Score {
   student?: {
     student_code: string;
     roll_number: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
     user?: { full_name: string };
   };
   evaluator?: {
@@ -459,9 +462,12 @@ export default async function ScoringActivitiesPage({
                         <tr key={score.id} className="align-top transition hover:bg-blue-50/40">
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
-                              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60">
-                                {String(studentName).charAt(0).toUpperCase()}
-                              </div>
+                              <UserAvatar
+                                src={score.student?.profile_pic_url ?? score.student?.profile_photo_url}
+                                name={String(studentName)}
+                                sizeClass="h-10 w-10"
+                                fallbackClassName="bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60"
+                              />
                               <div className="min-w-0">
                                 <p className="font-semibold text-slate-800">{studentName}</p>
                                 {score.student?.student_code ? (

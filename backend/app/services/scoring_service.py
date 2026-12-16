@@ -24,6 +24,7 @@ from app.models.scoring import (
     StudentScoreStatus,
 )
 from app.repositories.scoring_repository import ScoringRepository
+from app.services.leaderboard_service import invalidate_leaderboard_cache
 from app.services.student_notification_service import StudentNotificationService
 
 
@@ -868,6 +869,7 @@ class ScoringService:
                 })
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_score_by_id(score.id)
 
@@ -956,6 +958,7 @@ class ScoringService:
                 )
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_score_by_id(score.id)
 
@@ -1036,6 +1039,7 @@ class ScoringService:
             )
 
             self.db.commit()
+            invalidate_leaderboard_cache()
 
             return self.repository.get_score_by_id(score.id)
 

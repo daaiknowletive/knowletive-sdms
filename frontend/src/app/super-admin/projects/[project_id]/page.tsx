@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import GuideFacultyAssignment from "./components/GuideFacultyAssignment";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 export const instant = false;
 
@@ -16,6 +17,8 @@ interface Member {
   full_name: string | null;
   student_code: string | null;
   roll_number: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   joined_at: string;
   left_at: string | null;
 }
@@ -399,7 +402,15 @@ export default async function ProjectDetailsPage({
                   {members.map((member) => (
                     <tr key={member.id}>
                       <td className="px-3 py-3 font-medium">
-                        {member.full_name || "Unknown"}
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            src={member.profile_pic_url ?? member.profile_photo_url}
+                            name={member.full_name || "Unknown"}
+                            size="sm"
+                            fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                          />
+                          <span>{member.full_name || "Unknown"}</span>
+                        </div>
                       </td>
 
                       <td className="px-3 py-3">

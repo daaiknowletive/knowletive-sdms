@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, FormEvent } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type IssueStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 type IssuePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
@@ -12,6 +13,7 @@ type IssueMessage = {
   sender_id: string;
   sender_name: string;
   sender_role: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 };
@@ -21,6 +23,9 @@ type Issue = {
   student_id: string;
   batch_id: string;
   student_name: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_name: string;
   faculty_name: string;
   category: string;
@@ -522,8 +527,15 @@ export default function SuperAdminIssuesPage() {
                         {issue.priority}
                       </span>
 
+                      <UserAvatar
+                        src={issue.student_profile_pic_url ?? issue.profile_pic_url ?? issue.profile_photo_url}
+                        name={issue.student_name || "Student"}
+                        sizeClass="h-5 w-5 text-[10px]"
+                        fallbackClassName="bg-gradient-to-br from-emerald-500 to-teal-600 font-bold text-white"
+                      />
+
                       <span className="text-xs text-slate-500">
-                        Student: {issue.student_name || "Unknown Student"}
+                        {issue.student_name || "Unknown Student"}
                       </span>
                     </div>
 
@@ -580,13 +592,21 @@ export default function SuperAdminIssuesPage() {
                 </div>
 
                 <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                      Student Name
-                    </p>
-                    <p className="mt-2 break-words text-sm font-semibold">
-                      {selectedIssue.student_name || "Unknown Student"}
-                    </p>
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                    <UserAvatar
+                      src={selectedIssue.student_profile_pic_url ?? selectedIssue.profile_pic_url ?? selectedIssue.profile_photo_url}
+                      name={selectedIssue.student_name || "Student"}
+                      size="md"
+                      fallbackClassName="bg-gradient-to-br from-emerald-500 to-teal-600 font-bold text-white"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                        Student Name
+                      </p>
+                      <p className="mt-1 break-words text-sm font-semibold">
+                        {selectedIssue.student_name || "Unknown Student"}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
@@ -691,9 +711,20 @@ export default function SuperAdminIssuesPage() {
                       >
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5">
-                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-xs font-bold text-white shadow-sm ring-2 ring-white">
-                              {(message.sender_name || "U").charAt(0).toUpperCase()}
-                            </span>
+                            <UserAvatar
+                              src={
+                                message.sender_profile_pic_url ??
+                                (message.sender_role?.toUpperCase() === "STUDENT"
+                                  ? selectedIssue.student_profile_pic_url ??
+                                    selectedIssue.profile_pic_url ??
+                                    selectedIssue.profile_photo_url
+                                  : null)
+                              }
+                              name={message.sender_name || "U"}
+                              size="sm"
+                              className="shadow-sm ring-2 ring-white"
+                              fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 font-bold text-white shadow-sm ring-2 ring-white"
+                            />
                             <div>
                             <p className="text-xs font-bold text-slate-800">
                               {message.sender_name || "Unknown User"}

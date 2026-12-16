@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 
 type Lesson = {
@@ -238,6 +239,8 @@ type Submission = {
   assignment_id: string;
   student_id: string;
   student_name?: string | null;
+  student_profile_pic_url?: string | null;
+  profile_pic_url?: string | null;
   submission_text?: string | null;
   original_filename?: string | null;
   content_type?: string | null;
@@ -1590,10 +1593,18 @@ export default function FacultySpokenEnglishPage() {
                       return (
                         <article key={submission.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                           <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <h4 className="font-bold text-slate-900">{assignment?.title || "Spoken English assignment"}</h4>
-                              <p className="mt-1 text-sm font-semibold text-slate-700">Student: {submission.student_name || "Name unavailable"}</p>
-                              <p className="mt-1 text-xs text-slate-500">Submitted: {new Date(submission.submitted_at).toLocaleString()} · Attempt #{submission.attempt_number}</p>
+                            <div className="flex items-center gap-3">
+                              <UserAvatar
+                                src={submission.student_profile_pic_url ?? submission.profile_pic_url}
+                                name={submission.student_name || "Student"}
+                                size="md"
+                                fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                              />
+                              <div>
+                                <h4 className="font-bold text-slate-900">{assignment?.title || "Spoken English assignment"}</h4>
+                                <p className="mt-1 text-sm font-semibold text-slate-700">Student: {submission.student_name || "Name unavailable"}</p>
+                                <p className="mt-1 text-xs text-slate-500">Submitted: {new Date(submission.submitted_at).toLocaleString()} · Attempt #{submission.attempt_number}</p>
+                              </div>
                             </div>
                             <div className="flex items-center gap-2">
                               <Status value={submission.status} />

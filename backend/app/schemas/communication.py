@@ -15,6 +15,7 @@ class CommunicationMessageResponse(BaseModel):
     sender_id: UUID
     sender_name: str
     sender_role: str
+    sender_profile_pic_url: str | None = None
     message: str
     created_at: datetime
 
@@ -23,6 +24,9 @@ class CommunicationConversationResponse(BaseModel):
     id: UUID
     student_id: UUID
     student_name: str
+    student_profile_pic_url: str | None = None
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
     batch_id: UUID
     batch_name: str
     faculty_names: list[str]

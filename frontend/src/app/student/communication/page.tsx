@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useRef, useState, FormEvent } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
+import { useStudentProfile } from "@/components/student/StudentProfileContext";
 
 type Message = {
   id: string;
@@ -10,6 +12,7 @@ type Message = {
   sender_id: string;
   sender_name: string;
   sender_role: string;
+  sender_profile_pic_url?: string | null;
   message: string;
   created_at: string;
 };
@@ -18,6 +21,9 @@ type Conversation = {
   id: string;
   student_id: string;
   student_name: string;
+  student_profile_pic_url?: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   batch_id: string;
   batch_name: string;
   faculty_names: string[];
@@ -46,6 +52,8 @@ function formatDate(value: string) {
 }
 
 export default function StudentCommunicationPage() {
+  const studentProfile = useStudentProfile();
+  const profilePhotoUrl = studentProfile?.profilePhotoUrl ?? null;
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -257,14 +265,28 @@ export default function StudentCommunicationPage() {
               ) : (
                 conversation.messages.map((item) => {
                   const mine = item.sender_role.toUpperCase() === "STUDENT";
+                  const avatarSrc =
+                    item.sender_profile_pic_url ??
+                    (mine ? profilePhotoUrl ?? conversation.student_profile_pic_url : null);
 
                   return (
                     <div
                       key={item.id}
-                      className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                      className={`flex items-end gap-2.5 ${mine ? "flex-row-reverse" : "flex-row"}`}
                     >
+                      <UserAvatar
+                        src={avatarSrc}
+                        name={item.sender_name}
+                        sizeClass="h-9 w-9 text-xs"
+                        className="ring-1 ring-slate-200/80 shadow-sm"
+                        fallbackClassName={
+                          mine
+                            ? "bg-gradient-to-br from-blue-600 to-blue-700 font-bold text-white shadow-sm"
+                            : "bg-gradient-to-br from-slate-600 to-slate-800 font-bold text-white shadow-sm"
+                        }
+                      />
                       <div
-                        className={`max-w-[88%] rounded-2xl border p-4 shadow-sm sm:max-w-[75%] ${
+                        className={`max-w-[82%] rounded-2xl border p-4 shadow-sm sm:max-w-[72%] ${
                           mine
                             ? "border-blue-700 bg-[#173b70] text-white"
                             : "border-slate-200 bg-white text-slate-800"

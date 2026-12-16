@@ -169,6 +169,22 @@ class WorkSubmissionRepository:
 
         return attachment
 
+    def get_assignment_attachment_by_id(
+        self,
+        attachment_id: UUID,
+    ) -> WorkAssignmentAttachment | None:
+        stmt = select(WorkAssignmentAttachment).where(
+            WorkAssignmentAttachment.id == attachment_id
+        )
+        return self.db.scalar(stmt)
+
+    def delete_assignment_attachment(
+        self,
+        attachment: WorkAssignmentAttachment,
+    ) -> None:
+        self.db.delete(attachment)
+        self.db.flush()
+
     # =====================================================
     # STUDENT SUBMISSIONS
     # =====================================================
@@ -189,7 +205,7 @@ class WorkSubmissionRepository:
                 ).joinedload(Student.user),
                 joinedload(
                     WorkSubmission.assignment
-                ),
+                ).joinedload(WorkAssignment.batch),
             )
         )
 
@@ -223,7 +239,7 @@ class WorkSubmissionRepository:
                 selectinload(WorkSubmission.evaluations),
                 joinedload(
                     WorkSubmission.assignment
-                ),
+                ).joinedload(WorkAssignment.batch),
             )
             .order_by(
                 WorkSubmission.submitted_at.desc(),
@@ -260,6 +276,34 @@ class WorkSubmissionRepository:
         )
 
         return self.db.scalar(stmt)
+
+    def get_latest_submissions_for_student(
+        self,
+        student_id: UUID,
+        assignment_ids: list[UUID],
+    ) -> dict[UUID, WorkSubmission]:
+        if not assignment_ids:
+            return {}
+
+        stmt = (
+            select(WorkSubmission)
+            .where(
+                WorkSubmission.student_id == student_id,
+                WorkSubmission.assignment_id.in_(assignment_ids),
+            )
+            .order_by(
+                WorkSubmission.assignment_id.asc(),
+                WorkSubmission.attempt_number.desc(),
+                WorkSubmission.submitted_at.desc(),
+            )
+        )
+
+        rows = list(self.db.scalars(stmt).all())
+        latest_by_assignment: dict[UUID, WorkSubmission] = {}
+        for row in rows:
+            if row.assignment_id not in latest_by_assignment:
+                latest_by_assignment[row.assignment_id] = row
+        return latest_by_assignment
 
     def get_submissions(
         self,
@@ -313,7 +357,7 @@ class WorkSubmissionRepository:
                 ).joinedload(Student.user),
                 joinedload(
                     WorkSubmission.assignment
-                ),
+                ).joinedload(WorkAssignment.batch),
             )
             .order_by(
                 WorkSubmission.submitted_at.desc()
@@ -436,6 +480,23 @@ class WorkSubmissionRepository:
     # =====================================================
     # EVALUATION HISTORY
     # =====================================================
+
+    def get_submissions_for_assignment(
+        self,
+        assignment_id: UUID,
+    ) -> list[WorkSubmission]:
+        stmt = (
+            select(WorkSubmission)
+            .where(WorkSubmission.assignment_id == assignment_id)
+            .options(
+                selectinload(WorkSubmission.attachments),
+            )
+            .order_by(
+                WorkSubmission.attempt_number.desc(),
+                WorkSubmission.submitted_at.desc(),
+            )
+        )
+        return list(self.db.scalars(stmt).unique().all())
 
     def get_evaluation_count(
         self,

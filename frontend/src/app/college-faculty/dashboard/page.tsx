@@ -44,6 +44,7 @@ type ModuleIcon =
   | "attendance"
   | "progress"
   | "scoring"
+  | "leaderboard"
   | "projects"
   | "suggestions";
 
@@ -89,6 +90,13 @@ const modules: {
     description: "Monitor academic scores and activities.",
     icon: "scoring",
     href: "/college-faculty/scoring-activities",
+    group: "performance",
+  },
+  {
+    title: "Student Leaderboard & Top Performers",
+    description: "Compare overall college rankings, top 3 performers, and batch/course performance.",
+    icon: "leaderboard",
+    href: "/college-faculty/leaderboard",
     group: "performance",
   },
   {
@@ -158,6 +166,16 @@ function ModuleGlyph({ name, className = "h-5 w-5" }: { name: ModuleIcon; classN
         <path d="M8 21h8M12 17v4" />
         <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
         <path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+      </>
+    ),
+    leaderboard: (
+      <>
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M4 22h16" />
+        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
       </>
     ),
     projects: (
@@ -509,6 +527,29 @@ export default async function CollegeFacultyDashboard() {
                 </div>
               </div>
             </section>
+
+            {/* STUDENT LEADERBOARD & TOP PERFORMERS */}
+            <Link
+              href="/college-faculty/leaderboard"
+              className="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-[0_1px_2px_rgba(15,28,51,0.04),0_12px_30px_-18px_rgba(30,64,140,0.28)] transition duration-200 hover:-translate-y-0.5 hover:border-blue-300"
+            >
+              <div className="flex min-w-0 items-center gap-4">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70">
+                  <ModuleGlyph name="leaderboard" className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-[family-name:var(--font-brand)] text-base font-bold text-slate-900 sm:text-lg">
+                    Student Leaderboard &amp; Top Performers
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                    Compare student rankings across courses, batches, and departments in your assigned college
+                  </p>
+                </div>
+              </div>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-600 ring-1 ring-blue-100 transition group-hover:translate-x-0.5 group-hover:bg-blue-600 group-hover:text-white">
+                →
+              </span>
+            </Link>
 
             {/* ACADEMIC */}
             <section aria-labelledby="sec-academic">

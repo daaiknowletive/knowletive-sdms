@@ -1,6 +1,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlparse
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -50,6 +51,12 @@ class Settings(BaseSettings):
     )
     STUDY_MATERIAL_MAX_FILE_SIZE: int = 25 * 1024 * 1024  # 25 MB
 
+    # Student Profile Photo uploads — separate private storage
+    PROFILE_PHOTO_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "profile_photos"
+    )
+    PROFILE_PHOTO_MAX_FILE_SIZE: int = 2 * 1024 * 1024  # 2 MB
+
     # Local PostgreSQL configuration
     POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str | None = None
@@ -63,6 +70,12 @@ class Settings(BaseSettings):
     # Authentication
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
+    # External Self Study learning portals
+    JAVA_MASTERY_URL: str | None = None
+    DATA_ANALYSIS_MASTERY_URL: str | None = (
+        "https://data-analyst-portal.knowletive.in/"
+    )
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
@@ -118,6 +131,22 @@ class Settings(BaseSettings):
             port=self.POSTGRES_PORT,
             database=self.POSTGRES_DB,
         ).render_as_string(hide_password=False)
+
+
+def validate_external_portal_url(raw_url: str | None) -> str | None:
+    """Validate external portal URL to ensure it is an absolute http/https URL."""
+    if not raw_url or not isinstance(raw_url, str):
+        return None
+    cleaned = raw_url.strip()
+    if not cleaned or any(ch.isspace() for ch in cleaned):
+        return None
+    try:
+        parsed = urlparse(cleaned)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    return cleaned
 
 
 @lru_cache

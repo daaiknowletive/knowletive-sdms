@@ -3,6 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
+interface AssignmentAttachment {
+  id: string;
+  assignment_id: string;
+  original_filename: string;
+  content_type?: string | null;
+  file_size: number;
+  created_at: string;
+}
+
 interface Assignment {
   id: string;
   batch_id: string;
@@ -15,6 +24,91 @@ interface Assignment {
   allow_resubmissions: boolean;
   status: string;
   created_at: string;
+  attachments?: AssignmentAttachment[];
+  student_status?: "PUBLISHED" | "SUBMITTED" | "EVALUATED" | "RETURNED" | "OVERDUE" | string | null;
+  latest_submission_id?: string | null;
+  latest_attempt_number?: number | null;
+  submitted_at?: string | null;
+  latest_marks_obtained?: number | string | null;
+  latest_feedback?: string | null;
+  latest_evaluated_at?: string | null;
+}
+
+function getAssignmentCardStatusBadge(status?: string | null) {
+  const s = (status || "PUBLISHED").toUpperCase();
+  if (s === "SUBMITTED") {
+    return {
+      label: "SUBMITTED",
+      style: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    };
+  }
+  if (s === "EVALUATED") {
+    return {
+      label: "EVALUATED",
+      style: "bg-emerald-100 text-emerald-800 border border-emerald-300",
+    };
+  }
+  if (s === "RETURNED") {
+    return {
+      label: "RETURNED",
+      style: "bg-amber-50 text-amber-800 border border-amber-200",
+    };
+  }
+  if (s === "OVERDUE") {
+    return {
+      label: "OVERDUE",
+      style: "bg-red-50 text-red-700 border border-red-200",
+    };
+  }
+  return {
+    label: "PUBLISHED",
+    style: "bg-blue-50 text-blue-700 border border-blue-200",
+  };
+}
+
+function getAttachmentMeta(filename: string) {
+  const dotIdx = filename.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? filename.slice(dotIdx).toLowerCase() : "";
+  if (ext === ".pdf") {
+    return { ext: ".pdf", label: "PDF", badge: "bg-red-50 text-red-700 border-red-200", isPdf: true };
+  }
+  if (ext === ".doc" || ext === ".docx") {
+    return {
+      ext,
+      label: ext === ".docx" ? "DOCX" : "DOC",
+      badge: "bg-blue-50 text-blue-700 border-blue-200",
+      isPdf: false,
+    };
+  }
+  if (ext === ".xls" || ext === ".xlsx" || ext === ".csv") {
+    return {
+      ext,
+      label: ext.slice(1).toUpperCase(),
+      badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      isPdf: false,
+    };
+  }
+  if (ext === ".ppt" || ext === ".pptx") {
+    return {
+      ext,
+      label: ext.slice(1).toUpperCase(),
+      badge: "bg-amber-50 text-amber-700 border-amber-200",
+      isPdf: false,
+    };
+  }
+  return {
+    ext: ext || ".txt",
+    label: (ext.replace(".", "") || "FILE").toUpperCase(),
+    badge: "bg-slate-100 text-slate-700 border-slate-200",
+    isPdf: false,
+  };
+}
+
+function formatAttachmentSize(bytes?: number | null) {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 interface SubmissionAttachment {
@@ -22,6 +116,15 @@ interface SubmissionAttachment {
   original_filename: string;
   content_type?: string | null;
   file_size?: number | null;
+}
+
+interface SubmissionAssignmentSummary {
+  id: string;
+  batch_id: string;
+  title: string;
+  description?: string | null;
+  due_at?: string | null;
+  max_marks: number | string;
 }
 
 interface Submission {
@@ -36,17 +139,76 @@ interface Submission {
   marks_obtained?: number | null;
   feedback?: string | null;
   evaluated_at?: string | null;
+  assignment?: SubmissionAssignmentSummary | null;
   attachments?: SubmissionAttachment[];
 }
 
-interface ApiList<T> {
-  items: T[];
-  pagination?: {
-    page: number;
-    page_size: number;
-    total: number;
-    total_pages: number;
+interface SubmissionConfirmation {
+  assignmentId: string;
+  assignmentTitle: string;
+  submissionId: string;
+  attemptNumber: number;
+  submittedAt: string;
+  status: string;
+  fileCount: number;
+}
+
+interface FailedAttempt {
+  assignmentId: string;
+  message: string;
+  attemptedAt: string;
+}
+
+function getSubmissionStatusBadge(status: string) {
+  const s = (status || "").toUpperCase();
+  if (s === "SUBMITTED") {
+    return {
+      label: "SUBMITTED",
+      style: "bg-blue-50 text-blue-700 border border-blue-200",
+    };
+  }
+  if (s === "PENDING") {
+    return {
+      label: "PENDING",
+      style: "bg-amber-50 text-amber-700 border border-amber-200",
+    };
+  }
+  if (s === "FAILED") {
+    return {
+      label: "FAILED",
+      style: "bg-red-50 text-red-700 border border-red-200",
+    };
+  }
+  if (s === "EVALUATED") {
+    return {
+      label: "EVALUATED",
+      style: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    };
+  }
+  if (s === "RETURNED") {
+    return {
+      label: "RETURNED",
+      style: "bg-orange-50 text-orange-700 border border-orange-200",
+    };
+  }
+  return {
+    label: s || "UNKNOWN",
+    style: "bg-slate-100 text-slate-700 border border-slate-200",
   };
+}
+
+function formatDateOnly(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", { dateStyle: "medium" });
+}
+
+function formatTimeOnly(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleTimeString("en-IN", { timeStyle: "short" });
 }
 
 export default function StudentDailyWorkPage() {
@@ -66,13 +228,20 @@ export default function StudentDailyWorkPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [submissionConfirmation, setSubmissionConfirmation] =
+    useState<SubmissionConfirmation | null>(null);
+  const [failedAttempt, setFailedAttempt] = useState<FailedAttempt | null>(null);
 
   const [showHistory, setShowHistory] = useState(false);
+  const [previewAttachment, setPreviewAttachment] =
+    useState<AssignmentAttachment | null>(null);
 
-  const loadAssignments = useCallback(async () => {
+  const loadAssignments = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
-      setError("");
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      }
 
       const response = await fetch(
         "/api/work-submissions/assignments?page=1&page_size=100",
@@ -106,13 +275,17 @@ export default function StudentDailyWorkPage() {
         setSubmissions([]);
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load assignments."
-      );
+      if (!silent) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load assignments."
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -147,17 +320,34 @@ export default function StudentDailyWorkPage() {
   }, []);
 
   useEffect(() => {
-    loadAssignments();
+    void loadAssignments();
   }, [loadAssignments]);
 
   useEffect(() => {
-    if (selectedAssignment) {
-      loadSubmissions(selectedAssignment.id);
+    const syncOnFocus = () => {
+      if (document.visibilityState === "visible") {
+        void loadAssignments(true);
+      }
+    };
+    window.addEventListener("focus", syncOnFocus);
+    document.addEventListener("visibilitychange", syncOnFocus);
+    return () => {
+      window.removeEventListener("focus", syncOnFocus);
+      document.removeEventListener("visibilitychange", syncOnFocus);
+    };
+  }, [loadAssignments]);
+
+  const selectedAssignmentId = selectedAssignment?.id ?? "";
+
+  useEffect(() => {
+    if (selectedAssignmentId) {
+      void loadSubmissions(selectedAssignmentId);
       setSubmissionText("");
       setSelectedFiles([]);
       setShowHistory(false);
+      setPreviewAttachment(null);
     }
-  }, [selectedAssignment, loadSubmissions]);
+  }, [selectedAssignmentId, loadSubmissions]);
 
   const latestSubmission = submissions.length
     ? [...submissions].sort(
@@ -225,15 +415,24 @@ export default function StudentDailyWorkPage() {
     );
   };
 
-  const submitWork = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
+  const performSubmitWork = async () => {
     if (!selectedAssignment) return;
 
-    const isRetryingUpload = pendingUploadForSelectedAssignment;
+    const isRetryingLegacyUpload = pendingUploadForSelectedAssignment;
 
-    if (!isRetryingUpload && !submissionText.trim()) {
-      setError("Please enter your submission before submitting.");
+    if (
+      !isRetryingLegacyUpload &&
+      !submissionText.trim() &&
+      selectedFiles.length === 0
+    ) {
+      const msg =
+        "Please enter your written answer or attach at least one PDF file before submitting.";
+      setError(msg);
+      setFailedAttempt({
+        assignmentId: selectedAssignment.id,
+        message: msg,
+        attemptedAt: new Date().toISOString(),
+      });
       return;
     }
 
@@ -241,96 +440,140 @@ export default function StudentDailyWorkPage() {
       setSubmitting(true);
       setError("");
       setSuccess("");
+      setFailedAttempt(null);
 
-      let submissionId = isRetryingUpload
-        ? pendingUpload!.submissionId
-        : "";
+      let savedSubmission: Submission | null = null;
 
-      // Create the submission first because the upload API requires its ID.
-      if (!isRetryingUpload) {
-        const response = await fetch(
-          `/api/work-submissions/assignments/${selectedAssignment.id}/submit`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              submission_text: submissionText.trim(),
-            }),
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.detail || "Submission could not be completed."
-          );
-        }
-
-        submissionId = data.id;
-
-        if (!submissionId) {
-          throw new Error(
-            "Submission was created, but the server did not return its ID. Please refresh and check submission history."
-          );
-        }
-
-        setPendingUpload({
-          assignmentId: selectedAssignment.id,
-          submissionId,
-        });
-      }
-
-      // Upload the selected PDFs after the submission record exists.
-      if (selectedFiles.length > 0) {
+      if (isRetryingLegacyUpload && pendingUpload) {
         const formData = new FormData();
-
+        selectedFiles.forEach((file) => {
+          formData.append("files", file);
+        });
+        const uploadResponse = await fetch(
+          `/api/work-submissions/submissions/${pendingUpload.submissionId}/attachments`,
+          { method: "POST", body: formData }
+        );
+        const uploadData = await uploadResponse.json().catch(() => ({}));
+        if (!uploadResponse.ok) {
+          throw new Error(
+            uploadResponse.status === 401
+              ? "Your session has expired. Please log in again and retry."
+              : uploadData.detail ||
+                  "Submission failed. Your assignment has not been completed. Please try again."
+          );
+        }
+        setPendingUpload(null);
+        await loadSubmissions(selectedAssignment.id);
+        setSubmissionConfirmation({
+          assignmentId: selectedAssignment.id,
+          assignmentTitle: selectedAssignment.title,
+          submissionId: pendingUpload.submissionId,
+          attemptNumber: (latestSubmission?.attempt_number ?? 1),
+          submittedAt: latestSubmission?.submitted_at || new Date().toISOString(),
+          status: "SUBMITTED",
+          fileCount: selectedFiles.length,
+        });
+      } else {
+        const formData = new FormData();
+        if (submissionText.trim()) {
+          formData.append("submission_text", submissionText.trim());
+        }
         selectedFiles.forEach((file) => {
           formData.append("files", file);
         });
 
-        const uploadResponse = await fetch(
-          `/api/work-submissions/submissions/${submissionId}/attachments`,
+        const response = await fetch(
+          `/api/work-submissions/assignments/${encodeURIComponent(
+            selectedAssignment.id
+          )}/submit-with-files`,
           {
             method: "POST",
             body: formData,
+            cache: "no-store",
+            signal: AbortSignal.timeout(120000),
           }
         );
 
-        const uploadData = await uploadResponse.json().catch(() => ({}));
+        const data = await response.json().catch(() => ({}));
 
-        if (!uploadResponse.ok) {
+        if (!response.ok) {
+          if (response.status === 401) {
+            throw new Error(
+              "Your session has expired. Please log in again and retry your submission."
+            );
+          }
           throw new Error(
-            uploadData.detail ||
-              "Your written submission was saved, but PDF upload failed. Retry the upload without creating another attempt."
+            typeof data?.detail === "string"
+              ? data.detail
+              : "Submission failed. Your assignment has not been submitted. Please try again."
           );
         }
+
+        savedSubmission = data as Submission;
+        if (!savedSubmission?.id) {
+          throw new Error(
+            "Submission could not be verified by the server. Please try again."
+          );
+        }
+
+        setSubmissionConfirmation({
+          assignmentId: selectedAssignment.id,
+          assignmentTitle: selectedAssignment.title,
+          submissionId: savedSubmission.id,
+          attemptNumber: savedSubmission.attempt_number,
+          submittedAt: savedSubmission.submitted_at,
+          status: savedSubmission.status || "SUBMITTED",
+          fileCount:
+            savedSubmission.attachments?.length ?? selectedFiles.length,
+        });
       }
 
       setSubmissionText("");
       setSelectedFiles([]);
       setPendingUpload(null);
-      setSuccess(
-        selectedFiles.length > 0
-          ? "Your work and PDF files have been submitted successfully."
-          : "Your work has been submitted successfully."
-      );
+      setSuccess("Assignment Submitted Successfully!");
+      setShowHistory(true);
 
-      await loadSubmissions(selectedAssignment.id);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Submission failed."
-      );
-      if (selectedAssignment) {
-        await loadSubmissions(selectedAssignment.id);
+      await Promise.all([
+        loadSubmissions(selectedAssignment.id),
+        loadAssignments(true),
+      ]);
+
+      if (typeof BroadcastChannel !== "undefined") {
+        const ch = new BroadcastChannel("knowletive-assignment-progress");
+        ch.postMessage("updated");
+        ch.close();
       }
+    } catch (err) {
+      let friendlyMessage =
+        "Submission failed. Your assignment has not been submitted. Please try again.";
+      if (err instanceof DOMException && err.name === "TimeoutError") {
+        friendlyMessage =
+          "Submission timed out. Your assignment has not been submitted. Please check your internet connection and try again.";
+      } else if (err instanceof TypeError) {
+        friendlyMessage =
+          "Network error while connecting to the server. Your assignment has not been submitted. Please try again.";
+      } else if (err instanceof Error && err.message) {
+        friendlyMessage = err.message.startsWith("Submission failed")
+          ? err.message
+          : `Submission failed. Your assignment has not been submitted. (${err.message})`;
+      }
+
+      setError(friendlyMessage);
+      setSubmissionConfirmation(null);
+      setFailedAttempt({
+        assignmentId: selectedAssignment.id,
+        message: friendlyMessage,
+        attemptedAt: new Date().toISOString(),
+      });
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submitWork = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await performSubmitWork();
   };
 
   const formatDate = (value?: string | null) => {
@@ -374,18 +617,108 @@ export default function StudentDailyWorkPage() {
           </Link>
         </div>
 
-        {/* ALERTS */}
+        {/* ALERTS & SUBMISSION CONFIRMATION */}
         {error && (
-          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {error}
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 shadow-sm"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+                  !
+                </span>
+                <div>
+                  <p className="font-semibold text-red-900">Submission Failed</p>
+                  <p className="mt-1">{error}</p>
+                </div>
+              </div>
+              {failedAttempt &&
+                selectedAssignment &&
+                failedAttempt.assignmentId === selectedAssignment.id &&
+                !submitting && (
+                  <button
+                    type="button"
+                    onClick={() => void performSubmitWork()}
+                    className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    Retry Submission
+                  </button>
+                )}
+            </div>
           </div>
         )}
 
-        {success && (
+        {submissionConfirmation &&
+        selectedAssignment &&
+        submissionConfirmation.assignmentId === selectedAssignment.id ? (
+          <div
+            role="status"
+            className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900 shadow-sm"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 12 5 5L20 7" />
+                  </svg>
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-emerald-950">
+                      Assignment Submitted Successfully!
+                    </h3>
+                    <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      {submissionConfirmation.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-emerald-800">
+                    Your assignment has been successfully submitted. You can view your submission in My Submission History.
+                  </p>
+                  <div className="mt-3 grid gap-2 text-xs text-emerald-900 sm:grid-cols-4">
+                    <div className="rounded-lg bg-white/70 px-3 py-2">
+                      <span className="block text-[11px] text-emerald-700">Assignment</span>
+                      <span className="font-semibold">
+                        {submissionConfirmation.assignmentTitle}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-white/70 px-3 py-2">
+                      <span className="block text-[11px] text-emerald-700">Submission Date</span>
+                      <span className="font-semibold">
+                        {formatDateOnly(submissionConfirmation.submittedAt)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-white/70 px-3 py-2">
+                      <span className="block text-[11px] text-emerald-700">Submission Time</span>
+                      <span className="font-semibold">
+                        {formatTimeOnly(submissionConfirmation.submittedAt)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-white/70 px-3 py-2">
+                      <span className="block text-[11px] text-emerald-700">Attempt Number</span>
+                      <span className="font-semibold">
+                        Attempt #{submissionConfirmation.attemptNumber}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : success ? (
           <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
             {success}
           </div>
-        )}
+        ) : null}
 
         {/* SUMMARY */}
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -400,20 +733,24 @@ export default function StudentDailyWorkPage() {
 
           <div className="rounded-xl border bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">
-              Submitted attempts
+              Submitted assignments
             </p>
             <p className="mt-2 text-3xl font-bold">
-              {submissions.length}
+              {assignments.filter((item) =>
+                ["SUBMITTED", "EVALUATED", "RETURNED"].includes(
+                  (item.student_status || "").toUpperCase()
+                )
+              ).length}
             </p>
           </div>
 
           <div className="rounded-xl border bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">
-              Evaluated attempts
+              Evaluated assignments
             </p>
             <p className="mt-2 text-3xl font-bold">
-              {submissions.filter(
-                (item) => item.status === "EVALUATED"
+              {assignments.filter(
+                (item) => (item.student_status || "").toUpperCase() === "EVALUATED"
               ).length}
             </p>
           </div>
@@ -432,7 +769,7 @@ export default function StudentDailyWorkPage() {
             </div>
 
             <button
-              onClick={loadAssignments}
+              onClick={() => void loadAssignments()}
               disabled={loading}
               className="rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
             >
@@ -455,7 +792,14 @@ export default function StudentDailyWorkPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {assignments.map((assignment) => (
+              {assignments.map((assignment) => {
+                const effectiveStatus =
+                  assignment.student_status || assignment.status || "PUBLISHED";
+                const cardBadge = getAssignmentCardStatusBadge(effectiveStatus);
+                const isEvaluated =
+                  effectiveStatus.toUpperCase() === "EVALUATED";
+
+                return (
                 <button
                   key={assignment.id}
                   onClick={() => {
@@ -469,29 +813,50 @@ export default function StudentDailyWorkPage() {
                       : "border-gray-200 hover:bg-gray-50"
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-slate-900">
                         {assignment.title}
                       </h3>
 
                       <p className="mt-1 text-xs text-gray-500">
                         Due: {formatDate(assignment.due_at)}
+                        {assignment.attachments && assignment.attachments.length > 0
+                          ? ` · ${assignment.attachments.length} ${
+                              assignment.attachments.length === 1
+                                ? "material"
+                                : "materials"
+                            }`
+                          : ""}
                       </p>
+
+                      {assignment.submitted_at && (
+                        <p className="mt-1 text-xs font-medium text-emerald-700">
+                          Submitted: {formatDate(assignment.submitted_at)}
+                          {isEvaluated &&
+                          assignment.latest_marks_obtained !== null &&
+                          assignment.latest_marks_obtained !== undefined
+                            ? ` · Marks: ${assignment.latest_marks_obtained} / ${assignment.max_marks}`
+                            : ""}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="text-right">
-                      <p className="font-semibold">
+                    <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
+                      <p className="font-semibold text-slate-900">
                         {assignment.max_marks} marks
                       </p>
 
-                      <span className="text-xs font-medium text-emerald-700">
-                        PUBLISHED
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cardBadge.style}`}
+                      >
+                        {cardBadge.label}
                       </span>
                     </div>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -537,6 +902,74 @@ export default function StudentDailyWorkPage() {
               </p>
             </div>
 
+            {/* ASSIGNMENT MATERIALS */}
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-slate-900">Assignment Materials</h3>
+                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                  {selectedAssignment.attachments?.length ?? 0}{" "}
+                  {(selectedAssignment.attachments?.length ?? 0) === 1 ? "file" : "files"}
+                </span>
+              </div>
+
+              {!selectedAssignment.attachments?.length ? (
+                <p className="mt-2 text-sm text-gray-500">
+                  No assignment materials attached by faculty.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {selectedAssignment.attachments.map((attachment) => {
+                    const meta = getAttachmentMeta(attachment.original_filename);
+                    const downloadHref = `/api/work-submissions/assignments/${encodeURIComponent(
+                      selectedAssignment.id
+                    )}/attachments/${encodeURIComponent(attachment.id)}/download`;
+
+                    return (
+                      <div
+                        key={attachment.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span
+                            className={`flex h-9 w-12 shrink-0 items-center justify-center rounded-lg border text-[11px] font-bold ${meta.badge}`}
+                          >
+                            {meta.label}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {attachment.original_filename}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {meta.label} ({meta.ext}) ·{" "}
+                              {formatAttachmentSize(attachment.file_size)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {meta.isPdf && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewAttachment(attachment)}
+                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Preview PDF
+                            </button>
+                          )}
+                          <a
+                            href={downloadHref}
+                            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                          >
+                            Download
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="mt-4 flex flex-wrap gap-3 text-xs">
               <span className="rounded-full bg-blue-50 px-3 py-2 text-blue-700">
                 Late submissions:{" "}
@@ -579,8 +1012,8 @@ export default function StudentDailyWorkPage() {
                   maxLength={20000}
                   placeholder="Write your answer or explain your practical work here..."
                   className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  required
-                  disabled={pendingUploadForSelectedAssignment}
+                  required={selectedFiles.length === 0}
+                  disabled={submitting || pendingUploadForSelectedAssignment}
                 />
 
                 <p className="mt-1 text-right text-xs text-gray-400">
@@ -632,16 +1065,28 @@ export default function StudentDailyWorkPage() {
                   )}
                 </div>
 
+                {submitting && (
+                  <div
+                    role="status"
+                    className="mt-4 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800"
+                  >
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700" />
+                    Submitting your assignment...
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={
                     submitting ||
-                    (!pendingUploadForSelectedAssignment && !submissionText.trim())
+                    (!pendingUploadForSelectedAssignment &&
+                      !submissionText.trim() &&
+                      selectedFiles.length === 0)
                   }
-                  className="mt-4 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting
-                    ? "Submitting..."
+                    ? "Submitting your assignment..."
                     : pendingUploadForSelectedAssignment
                       ? "Retry PDF Upload"
                       : "Submit Work"}
@@ -682,31 +1127,97 @@ export default function StudentDailyWorkPage() {
 
             {showHistory && (
               <div className="mt-5 space-y-4">
-                {submissions.length === 0 ? (
+                {submitting && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-slate-900">
+                          Current Submission Attempt
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-600">
+                          Submission is being processed by the server...
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${getSubmissionStatusBadge("PENDING").style}`}
+                      >
+                        PENDING
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {failedAttempt &&
+                  failedAttempt.assignmentId === selectedAssignment.id &&
+                  !submitting && (
+                    <div className="rounded-lg border border-red-200 bg-red-50/70 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="font-semibold text-red-900">
+                            Unsaved Submission Attempt
+                          </h3>
+                          <p className="mt-1 text-xs text-red-700">
+                            Attempted on {formatDateOnly(failedAttempt.attemptedAt)} at{" "}
+                            {formatTimeOnly(failedAttempt.attemptedAt)}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${getSubmissionStatusBadge("FAILED").style}`}
+                        >
+                          FAILED
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs text-red-800">
+                        {failedAttempt.message}
+                      </p>
+                    </div>
+                  )}
+
+                {submissions.length === 0 && !submitting && !failedAttempt ? (
                   <p className="py-5 text-center text-sm text-gray-500">
                     You have not submitted this assignment yet.
                   </p>
                 ) : (
                   [...submissions]
-                    .sort((a, b) => a.attempt_number - b.attempt_number)
-                    .map((submission) => (
+                    .sort((a, b) => b.attempt_number - a.attempt_number)
+                    .map((submission) => {
+                      const badge = getSubmissionStatusBadge(submission.status);
+                      const assignmentTitle =
+                        submission.assignment?.title || selectedAssignment.title;
+                      const assignmentDescription =
+                        submission.assignment?.description ??
+                        (submission.assignment_id === selectedAssignment.id
+                          ? selectedAssignment.description
+                          : null);
+                      return (
                       <div
                         key={submission.id}
-                        className="rounded-lg border p-4"
+                        className="rounded-lg border border-slate-200 p-4"
                       >
-                        <div className="flex flex-wrap justify-between gap-3">
-                          <div>
-                            <h3 className="font-semibold">
-                              Attempt {submission.attempt_number}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-slate-900">
+                              Assignment: {assignmentTitle}
                             </h3>
+                            {assignmentDescription && (
+                              <p className="mt-1 text-xs text-slate-600">
+                                {assignmentDescription}
+                              </p>
+                            )}
+                            <p className="mt-1.5 text-xs font-semibold text-slate-700">
+                              Attempt #{submission.attempt_number}
+                            </p>
 
                             <p className="mt-1 text-xs text-gray-500">
-                              Submitted: {formatDate(submission.submitted_at)}
+                              Date: {formatDateOnly(submission.submitted_at)} | Time:{" "}
+                              {formatTimeOnly(submission.submitted_at)}
                             </p>
                           </div>
 
-                          <span className="h-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                            {submission.status}
+                          <span
+                            className={`h-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${badge.style}`}
+                          >
+                            {badge.label}
                           </span>
                         </div>
 
@@ -788,7 +1299,8 @@ export default function StudentDailyWorkPage() {
                           </p>
                         )}
                       </div>
-                    ))
+                      );
+                    })
                 )}
               </div>
             )}
@@ -799,6 +1311,55 @@ export default function StudentDailyWorkPage() {
           Knowletive Student Development & Management System
         </p>
       </div>
+
+      {/* PDF PREVIEW MODAL */}
+      {previewAttachment && selectedAssignment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewAttachment.original_filename}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        >
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold text-slate-900">
+                  {previewAttachment.original_filename}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  PDF · {formatAttachmentSize(previewAttachment.file_size)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={`/api/work-submissions/assignments/${encodeURIComponent(
+                    selectedAssignment.id
+                  )}/attachments/${encodeURIComponent(previewAttachment.id)}/download`}
+                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewAttachment(null)}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-50 p-4">
+              <iframe
+                src={`/api/work-submissions/assignments/${encodeURIComponent(
+                  selectedAssignment.id
+                )}/attachments/${encodeURIComponent(previewAttachment.id)}/preview`}
+                title={previewAttachment.original_filename}
+                className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

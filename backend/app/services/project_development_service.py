@@ -20,6 +20,7 @@ from app.models.organization import (
     Batch,
     Course,
 )
+from app.services.leaderboard_service import invalidate_leaderboard_cache
 from app.models.people import (
     Faculty,
     FacultyBatchAssignment,
@@ -326,6 +327,8 @@ class ProjectDevelopmentService:
                 Student.student_code.label("student_code"),
                 Student.roll_number.label("roll_number"),
                 User.full_name.label("full_name"),
+                Student.profile_photo_url.label("profile_photo_url"),
+                Student.profile_photo_url.label("profile_pic_url"),
             )
             .join(
                 User,
@@ -1359,6 +1362,8 @@ class ProjectDevelopmentService:
                 User.email.label("student_email"),
                 Student.student_code.label("student_code"),
                 Student.roll_number.label("roll_number"),
+                Student.profile_photo_url.label("student_profile_pic_url"),
+                Student.profile_photo_url.label("profile_pic_url"),
                 Faculty.id.label("guide_faculty_id"),
                 ProjectMember.member_role.label("member_role"),
                 ProjectMember.is_lead.label("is_project_lead"),
@@ -1888,6 +1893,7 @@ class ProjectDevelopmentService:
 
             self.db.commit()
             self.db.refresh(review)
+            invalidate_leaderboard_cache()
 
             return review
 

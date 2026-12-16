@@ -336,6 +336,18 @@ class SpokenEnglishSubmission(Base):
             return self.student.user.full_name
         return None
 
+    @property
+    def student_profile_pic_url(self):
+        if self.student:
+            return self.student.profile_photo_url
+        return None
+
+    @property
+    def profile_pic_url(self):
+        if self.student:
+            return self.student.profile_photo_url
+        return None
+
     submission_text = Column(Text, nullable=True)
 
     original_filename = Column(String(255), nullable=True)

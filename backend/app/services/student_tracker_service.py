@@ -262,6 +262,8 @@ class StudentTrackerService:
                         "roll_number": student.roll_number,
                         "full_name": student.user.full_name,
                         "email": student.user.email,
+                        "profile_photo_url": student.profile_photo_url,
+                        "profile_pic_url": student.profile_photo_url,
                     },
                 }
                 for tracker, student in items
@@ -316,6 +318,8 @@ class StudentTrackerService:
                         "roll_number": student.roll_number,
                         "full_name": student.user.full_name,
                         "email": student.user.email,
+                        "profile_photo_url": student.profile_photo_url,
+                        "profile_pic_url": student.profile_photo_url,
                     },
                 }
                 for tracker, student in items
@@ -382,6 +386,8 @@ class StudentTrackerService:
                         "roll_number": student.roll_number,
                         "full_name": student.user.full_name,
                         "email": student.user.email,
+                        "profile_photo_url": student.profile_photo_url,
+                        "profile_pic_url": student.profile_photo_url,
                     },
                 }
                 for tracker, student in items

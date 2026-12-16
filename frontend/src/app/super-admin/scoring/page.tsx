@@ -4,6 +4,7 @@ import React from "react";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Category = {
   id: number;
@@ -43,6 +44,8 @@ type Score = {
   student?: {
     student_code?: string;
     roll_number?: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
     user?: { full_name?: string } | null;
   } | null;
   evaluator?: {
@@ -1019,11 +1022,21 @@ export default function ScoringPage() {
                           <React.Fragment key={score.id}>
                             <tr className="transition hover:bg-blue-50/40">
                               <td className="px-5 py-4">
-                                <p className="font-semibold text-slate-900">{studentName}</p>
-                                <p className="mt-1 text-xs text-slate-500">
-                                  {score.student?.student_code || "Student code unavailable"}
-                                  {score.student?.roll_number ? ` · Roll ${score.student.roll_number}` : ""}
-                                </p>
+                                <div className="flex items-center gap-2.5">
+                                  <UserAvatar
+                                    src={score.student?.profile_pic_url ?? score.student?.profile_photo_url}
+                                    name={studentName}
+                                    size="sm"
+                                    fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                                  />
+                                  <div>
+                                    <p className="font-semibold text-slate-900">{studentName}</p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      {score.student?.student_code || "Student code unavailable"}
+                                      {score.student?.roll_number ? ` · Roll ${score.student.roll_number}` : ""}
+                                    </p>
+                                  </div>
+                                </div>
                               </td>
                               <td className="px-5 py-4">{batchName}</td>
                               <td className="px-5 py-4">{periodName}</td>

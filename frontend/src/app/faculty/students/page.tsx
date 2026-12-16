@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 export const instant = false;
 
@@ -18,6 +19,8 @@ type Student = {
   student_code: string;
   roll_number: string | null;
   phone: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   status: string;
   user: {
     full_name: string;
@@ -221,12 +224,22 @@ export default async function AssignedStudentsPage({
                       className="hover:bg-slate-50"
                     >
                       <td className="px-5 py-4">
-                        <div className="font-semibold">
-                          {student.user?.full_name ?? "—"}
-                        </div>
+                        <div className="flex items-center gap-3">
+                          <UserAvatar
+                            src={student.profile_pic_url ?? student.profile_photo_url}
+                            name={student.user?.full_name || "Student"}
+                            size="md"
+                            fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 font-bold text-white shadow-sm ring-2 ring-blue-100"
+                          />
+                          <div>
+                            <div className="font-semibold">
+                              {student.user?.full_name ?? "—"}
+                            </div>
 
-                        <div className="mt-1 text-xs text-slate-500">
-                          {student.user?.email ?? "—"}
+                            <div className="mt-1 text-xs text-slate-500">
+                              {student.user?.email ?? "—"}
+                            </div>
+                          </div>
                         </div>
                       </td>
 

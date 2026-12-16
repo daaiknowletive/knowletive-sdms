@@ -99,7 +99,10 @@ from app.models.communication import (
 )
 
 from app.models.study_material import (
+    AssignmentSubmission,
+    AssignmentSubmissionFile,
     StudyMaterial,
+    StudyMaterialNotification,
     study_material_batches,
 )
 
@@ -123,6 +126,7 @@ from app.models.community import (
     CommunityComment,
     CommunityPostLike,
 )
+from app.models.leaderboard import StudentLeaderboardSnapshot
 
 
 __all__ = [
@@ -199,7 +203,10 @@ __all__ = [
     "CommunicationMessage",
     "CommunicationParticipantRead",
 
+    "AssignmentSubmission",
+    "AssignmentSubmissionFile",
     "StudyMaterial",
+    "StudyMaterialNotification",
     "study_material_batches",
 
     "Announcement",
@@ -217,4 +224,5 @@ __all__ = [
     "CommunityPostAttachment",
     "CommunityComment",
     "CommunityPostLike",
+    "StudentLeaderboardSnapshot",
 ]

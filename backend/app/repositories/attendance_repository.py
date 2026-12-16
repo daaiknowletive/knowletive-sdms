@@ -582,19 +582,24 @@ class AttendanceRepository:
         batch_id: UUID,
         student_ids: list[UUID],
         as_of: date | None = None,
+        start_date: date | None = None,
     ) -> dict[UUID, dict]:
         """Batch-level submission-driven attendance aggregation for rankings."""
         if not student_ids:
             return {}
         target_date = as_of or date.today()
 
+        session_filters = [
+            AttendanceSession.batch_id == batch_id,
+            AttendanceSession.is_submitted.is_(True),
+            AttendanceSession.attendance_date <= target_date,
+        ]
+        if start_date is not None:
+            session_filters.append(AttendanceSession.attendance_date >= start_date)
+
         total_lectures = (
             self.db.query(func.count(func.distinct(AttendanceSession.id)))
-            .filter(
-                AttendanceSession.batch_id == batch_id,
-                AttendanceSession.is_submitted.is_(True),
-                AttendanceSession.attendance_date <= target_date,
-            )
+            .filter(*session_filters)
             .scalar()
             or 0
         )
@@ -613,9 +618,7 @@ class AttendanceRepository:
                 AttendanceRecord.session_id == AttendanceSession.id,
             )
             .filter(
-                AttendanceSession.batch_id == batch_id,
-                AttendanceSession.is_submitted.is_(True),
-                AttendanceSession.attendance_date <= target_date,
+                *session_filters,
                 AttendanceRecord.student_id.in_(student_ids),
                 AttendanceRecord.status == "ABSENT",
             )

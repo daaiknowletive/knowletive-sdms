@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import Link from "next/link";
 import CollegeFacultySidebar from "@/components/college-faculty/CollegeFacultySidebar";
+import { UserAvatar } from "@/components/common/UserAvatar";
 export const instant = false;
 
 interface CollegeFacultyUser {
@@ -42,6 +43,8 @@ interface TrackerStudent {
   roll_number: string | null;
   full_name: string;
   email: string;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
 }
 
 interface TrackerItem {
@@ -506,9 +509,12 @@ export default async function CollegeFacultyProgressTrackersPage({
                           <tr key={tracker.id} className="align-top transition hover:bg-blue-50/40">
                             <td className="px-5 py-4">
                               <div className="flex items-start gap-3">
-                                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60">
-                                  {student.full_name.charAt(0).toUpperCase()}
-                                </div>
+                                <UserAvatar
+                                  src={student.profile_pic_url ?? student.profile_photo_url}
+                                  name={student.full_name}
+                                  sizeClass="h-10 w-10"
+                                  fallbackClassName="bg-gradient-to-br from-blue-100 to-sky-100 text-sm font-bold text-blue-700 ring-1 ring-blue-200/60"
+                                />
                                 <div className="min-w-0">
                                   <p className="font-semibold text-slate-900">{student.full_name}</p>
                                   <p className="mt-1 text-xs text-slate-500">

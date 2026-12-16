@@ -58,7 +58,8 @@ type IconName =
   | "shield"
   | "check"
   | "user"
-  | "sparkles";
+  | "sparkles"
+  | "trophy";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   dashboard: (
@@ -175,6 +176,16 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />
       <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+      <path d="M4 22h16" />
+      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
     </>
   ),
 };
@@ -346,6 +357,15 @@ export default async function FacultyDashboard() {
           label: "MANAGE SCORES",
         },
         {
+          title: "Student Leaderboard & Top Performers",
+          description:
+            "View live rankings, top 3 performers, and students requiring academic support across assigned batches.",
+          href: "/faculty/leaderboard",
+          icon: "trophy",
+          tone: "amber",
+          label: "VIEW LEADERBOARD",
+        },
+        {
           title: "Projects & Activities",
           description:
             "Monitor student projects, milestones and activities.",
@@ -426,6 +446,7 @@ export default async function FacultyDashboard() {
     { label: "Dashboard", href: "/faculty/dashboard", icon: "dashboard" },
     { label: "Student Tracker Reviews", href: "/faculty/tracker", icon: "clock" },
     { label: "Assigned Students", href: "/faculty/students", icon: "users" },
+    { label: "Student Leaderboard", href: "/faculty/leaderboard", icon: "trophy" },
     { label: "Daily Work Submissions", href: "/faculty/daily-work", icon: "clipboard" },
     { label: "Study Materials", href: "/faculty/study-materials", icon: "book" },
     { label: "Post Hub", href: "/faculty/community", icon: "community" },
@@ -791,6 +812,33 @@ export default async function FacultyDashboard() {
                   </div>
                 </article>
               ))}
+            </div>
+
+            {/* STUDENT LEADERBOARD & TOP PERFORMERS */}
+            <div className="mt-6">
+              <Link
+                href="/faculty/leaderboard"
+                className={`${CARD} group flex items-center justify-between gap-4 px-6 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-[0_4px_12px_rgba(15,28,51,0.06),0_16px_36px_-14px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
+              >
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70 transition-colors group-hover:bg-amber-100/80">
+                    <Icon name="trophy" className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      className={`${BRAND_FONT} text-base font-bold tracking-tight text-slate-900 sm:text-lg`}
+                    >
+                      Student Leaderboard &amp; Top Performers
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                      View assigned batch rankings, top 3 performers, and students needing academic support
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 transition-all duration-200 group-hover:translate-x-0.5 group-hover:bg-blue-600 group-hover:text-white">
+                  <Icon name="arrow" className="h-5 w-5" />
+                </span>
+              </Link>
             </div>
 
             {/* FACULTY MODULES + ACCOUNT */}

@@ -129,3 +129,10 @@ export async function PATCH(
 ) {
   return proxyRequest(request, context);
 }
+
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  return proxyRequest(request, context);
+}

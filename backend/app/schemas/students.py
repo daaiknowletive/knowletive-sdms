@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StudentCreate(BaseModel):
@@ -82,6 +82,7 @@ class StudentRead(BaseModel):
     status: str
 
     profile_photo_url: str | None
+    profile_pic_url: str | None = None
     address: str | None
 
     emergency_contact_name: str | None
@@ -97,6 +98,18 @@ class StudentRead(BaseModel):
     presentDays: int = 0
     attendancePercent: float = 0.0
     attendanceScore: float = 0.0
+
+    @model_validator(mode="after")
+    def sync_profile_pic_alias(self):
+        if self.profile_pic_url is None and self.profile_photo_url is not None:
+            self.profile_pic_url = self.profile_photo_url
+        return self
+
+
+class StudentProfilePicResponse(BaseModel):
+    message: str
+    profile_photo_url: str | None = None
+    profile_pic_url: str | None = None
 
 
 class StudentListResponse(BaseModel):

@@ -3,6 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import FacultySubmissionsModal from "@/components/study-materials/FacultySubmissionsModal";
+import FacultyMaterialEditModal, {
+  type EditableMaterial,
+} from "@/components/study-materials/FacultyMaterialEditModal";
+import {
+  CategoryUnreadBadge,
+  StudyMaterialNotificationBell,
+  type StudyMaterialNotificationItem,
+  useStudyMaterialNotifications,
+} from "@/components/study-materials/StudyMaterialNotificationBell";
 
 type Batch = {
   assignment_id: string;
@@ -29,6 +39,14 @@ type Material = {
   published_at: string | null;
   batch_ids: string[];
   uploader_name: string | null;
+  issue_date?: string | null;
+  submission_deadline?: string | null;
+  max_marks?: number | null;
+  allowed_file_types?: string[];
+  max_submission_file_size_mb?: number | null;
+  allow_late_submission?: boolean;
+  allow_resubmission?: boolean;
+  submission_count?: number;
 };
 
 type MaterialList = {
@@ -52,6 +70,11 @@ const allowedExtensions = [
   ".pdf", ".doc", ".docx", ".xls", ".xlsx",
   ".ppt", ".pptx", ".txt", ".csv", ".zip",
   ".rar", ".jpg", ".jpeg", ".png", ".webp",
+];
+
+const submissionFormatOptions = [
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx",
+  ".ppt", ".pptx", ".zip", ".jpg", ".jpeg", ".png",
 ];
 
 const inputClass =
@@ -459,6 +482,60 @@ export default function FacultyStudyMaterialsPage() {
   const [selectedBatches, setSelectedBatches] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
+  // Assignment-specific upload state (only active when category === "ASSIGNMENTS")
+  const [issueDate, setIssueDate] = useState("");
+  const [submissionDeadline, setSubmissionDeadline] = useState("");
+  const [maxMarks, setMaxMarks] = useState("100");
+  const [allowedSubmissionTypes, setAllowedSubmissionTypes] = useState<string[]>(
+    submissionFormatOptions
+  );
+  const [maxSubmissionSizeMb, setMaxSubmissionSizeMb] = useState("10");
+  const [allowLateSubmission, setAllowLateSubmission] = useState(false);
+  const [allowResubmission, setAllowResubmission] = useState(false);
+
+  const [reviewMaterial, setReviewMaterial] = useState<Material | null>(null);
+  const [editMaterial, setEditMaterial] = useState<EditableMaterial | null>(null);
+
+  const {
+    counts: notifCounts,
+    totalUnread,
+    notifications,
+    loadingList: loadingNotifications,
+    refreshSummary: refreshNotificationSummary,
+    loadNotifications,
+    markRead,
+  } = useStudyMaterialNotifications(10000);
+
+  const handleFacultyNotificationSelect = (
+    item: StudyMaterialNotificationItem
+  ) => {
+    setFilterCategory(item.category || "");
+    if (!item.is_read) {
+      void markRead({ notification_id: item.id });
+    }
+    if (item.category === "ASSIGNMENTS") {
+      setReviewMaterial({
+        id: item.material_id,
+        title: item.material_title,
+        description: null,
+        subject: item.subject ?? null,
+        topic: item.topic ?? null,
+        category: item.category,
+        status: "PUBLISHED",
+        original_filename: "",
+        content_type: null,
+        file_extension: ".pdf",
+        file_size: 0,
+        download_count: 0,
+        created_at: item.created_at,
+        updated_at: item.created_at,
+        published_at: item.created_at,
+        batch_ids: [],
+        uploader_name: null,
+      });
+    }
+  };
+
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -528,11 +605,24 @@ export default function FacultyStudyMaterialsPage() {
     );
   }
 
-  async function uploadMaterial(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function toggleSubmissionType(ext: string) {
+    setAllowedSubmissionTypes((current) =>
+      current.includes(ext)
+        ? current.length > 1
+          ? current.filter((item) => item !== ext)
+          : current
+        : [...current, ext]
+    );
+  }
 
+  async function submitMaterialUpload(publishImmediately: boolean) {
     setError("");
     setNotice("");
+
+    if (!title.trim()) {
+      setError("Please enter a title.");
+      return;
+    }
 
     if (!selectedFile) {
       setError("Please select a file to upload.");
@@ -556,6 +646,26 @@ export default function FacultyStudyMaterialsPage() {
       return;
     }
 
+    if (category === "ASSIGNMENTS") {
+      if (maxMarks.trim() && Number(maxMarks) <= 0) {
+        setError("Maximum marks must be greater than zero.");
+        return;
+      }
+      const parsedSizeMb = Number(maxSubmissionSizeMb || "10");
+      if (Number.isNaN(parsedSizeMb) || parsedSizeMb < 1 || parsedSizeMb > 25) {
+        setError("Maximum submission file size must be between 1 and 25 MB.");
+        return;
+      }
+      if (
+        issueDate &&
+        submissionDeadline &&
+        new Date(submissionDeadline) < new Date(issueDate)
+      ) {
+        setError("Submission deadline cannot be earlier than the issue date.");
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
@@ -567,6 +677,38 @@ export default function FacultyStudyMaterialsPage() {
       formData.append("topic", topic.trim());
       formData.append("category", category);
       formData.append("batch_ids", selectedBatches.join(","));
+
+      if (category === "ASSIGNMENTS") {
+        if (issueDate) {
+          formData.append("issue_date", new Date(issueDate).toISOString());
+        }
+        if (submissionDeadline) {
+          formData.append(
+            "submission_deadline",
+            new Date(submissionDeadline).toISOString()
+          );
+        }
+        if (maxMarks.trim()) {
+          formData.append("max_marks", maxMarks.trim());
+        }
+        formData.append(
+          "allowed_file_types",
+          allowedSubmissionTypes.join(",")
+        );
+        formData.append(
+          "max_submission_file_size_mb",
+          maxSubmissionSizeMb || "10"
+        );
+        formData.append(
+          "allow_late_submission",
+          String(allowLateSubmission)
+        );
+        formData.append(
+          "allow_resubmission",
+          String(allowResubmission)
+        );
+      }
+
       formData.append("uploaded_file", selectedFile);
 
       const response = await fetch("/api/study-materials", {
@@ -574,7 +716,19 @@ export default function FacultyStudyMaterialsPage() {
         body: formData,
       });
 
-      await readResponse<Material>(response);
+      const created = await readResponse<Material>(response);
+
+      if (publishImmediately && created.id) {
+        const pubResponse = await fetch(
+          `/api/study-materials/${encodeURIComponent(created.id)}/status`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "PUBLISHED" }),
+          }
+        );
+        await readResponse<Material>(pubResponse);
+      }
 
       setTitle("");
       setDescription("");
@@ -583,6 +737,13 @@ export default function FacultyStudyMaterialsPage() {
       setCategory("NOTES");
       setSelectedBatches([]);
       setSelectedFile(null);
+      setIssueDate("");
+      setSubmissionDeadline("");
+      setMaxMarks("100");
+      setAllowedSubmissionTypes(submissionFormatOptions);
+      setMaxSubmissionSizeMb("10");
+      setAllowLateSubmission(false);
+      setAllowResubmission(false);
       setShowUploadForm(false);
 
       const fileInput = document.getElementById(
@@ -591,7 +752,11 @@ export default function FacultyStudyMaterialsPage() {
 
       if (fileInput) fileInput.value = "";
 
-      setNotice("Study material uploaded successfully as a draft.");
+      setNotice(
+        publishImmediately
+          ? "Assignment uploaded and published to students."
+          : "Study material uploaded successfully as a draft."
+      );
       await loadMaterials();
     } catch (err) {
       setError(
@@ -600,6 +765,11 @@ export default function FacultyStudyMaterialsPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function uploadMaterial(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await submitMaterialUpload(false);
   }
 
   async function changeStatus(
@@ -742,13 +912,26 @@ export default function FacultyStudyMaterialsPage() {
             <span className="font-semibold text-slate-800">Faculty Portal</span>
           </nav>
 
-          <Link
-            href="/faculty/dashboard"
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:text-blue-700"
-          >
-            <Icon name="dashboard" className="h-4 w-4" />
-            Back to dashboard
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <StudyMaterialNotificationBell
+              totalUnread={totalUnread}
+              notifications={notifications}
+              loadingList={loadingNotifications}
+              onOpenPanel={() => void loadNotifications()}
+              onSelectNotification={handleFacultyNotificationSelect}
+              onMarkSingleRead={(id) => void markRead({ notification_id: id })}
+              onMarkAllRead={() => void markRead({ mark_all: true })}
+              accent="blue"
+            />
+
+            <Link
+              href="/faculty/dashboard"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:text-blue-700"
+            >
+              <Icon name="dashboard" className="h-4 w-4" />
+              Back to dashboard
+            </Link>
+          </div>
         </div>
 
         {/* HERO */}
@@ -1001,7 +1184,9 @@ export default function FacultyStudyMaterialsPage() {
 
               <div className="sm:col-span-2">
                 <label className={labelClass} htmlFor="material-description">
-                  Description
+                  {category === "ASSIGNMENTS"
+                    ? "Assignment Description / Instructions"
+                    : "Description"}
                 </label>
                 <textarea
                   id="material-description"
@@ -1009,9 +1194,135 @@ export default function FacultyStudyMaterialsPage() {
                   rows={3}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Describe the learning material"
+                  placeholder={
+                    category === "ASSIGNMENTS"
+                      ? "Provide assignment instructions and evaluation criteria"
+                      : "Describe the learning material"
+                  }
                 />
               </div>
+
+              {category === "ASSIGNMENTS" && (
+                <div className="sm:col-span-2 rounded-2xl border border-violet-200 bg-violet-50/50 p-4 sm:p-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-violet-950">
+                        Assignment Submission Settings
+                      </h4>
+                      <p className="text-xs text-violet-700">
+                        Configure deadline, marks, and student file upload rules for this assignment.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className={labelClass} htmlFor="assignment-issue-date">
+                        Issue Date
+                      </label>
+                      <input
+                        id="assignment-issue-date"
+                        type="datetime-local"
+                        className={inputClass}
+                        value={issueDate}
+                        onChange={(e) => setIssueDate(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass} htmlFor="assignment-deadline">
+                        Submission Deadline
+                      </label>
+                      <input
+                        id="assignment-deadline"
+                        type="datetime-local"
+                        className={inputClass}
+                        value={submissionDeadline}
+                        onChange={(e) => setSubmissionDeadline(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass} htmlFor="assignment-max-marks">
+                        Maximum Marks
+                      </label>
+                      <input
+                        id="assignment-max-marks"
+                        type="number"
+                        min="1"
+                        max="10000"
+                        step="0.5"
+                        className={inputClass}
+                        value={maxMarks}
+                        onChange={(e) => setMaxMarks(e.target.value)}
+                        placeholder="100"
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass} htmlFor="assignment-max-size">
+                        Max Submission Size (MB)
+                      </label>
+                      <input
+                        id="assignment-max-size"
+                        type="number"
+                        min="1"
+                        max="25"
+                        className={inputClass}
+                        value={maxSubmissionSizeMb}
+                        onChange={(e) => setMaxSubmissionSizeMb(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <span className={labelClass}>
+                      Allowed Submission File Types
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {submissionFormatOptions.map((ext) => {
+                        const active = allowedSubmissionTypes.includes(ext);
+                        return (
+                          <button
+                            key={ext}
+                            type="button"
+                            onClick={() => toggleSubmissionType(ext)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold uppercase transition ring-1 ${
+                              active
+                                ? "bg-violet-600 text-white ring-violet-600"
+                                : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"
+                            }`}
+                          >
+                            {ext.replace(".", "")}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-6">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={allowLateSubmission}
+                        onChange={(e) => setAllowLateSubmission(e.target.checked)}
+                        className="h-4 w-4 accent-violet-600"
+                      />
+                      Allow Late Submission (marked as Late)
+                    </label>
+
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={allowResubmission}
+                        onChange={(e) => setAllowResubmission(e.target.checked)}
+                        className="h-4 w-4 accent-violet-600"
+                      />
+                      Allow Student Resubmission
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <StepTitle n={2} title="Assign to batches *" />
 
@@ -1112,8 +1423,28 @@ export default function FacultyStudyMaterialsPage() {
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:-translate-y-0.5 hover:shadow-xl disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 >
                   <Icon name="upload" className="h-4 w-4" />
-                  {saving ? "Uploading..." : "Upload as draft"}
+                  {saving
+                    ? "Uploading..."
+                    : category === "ASSIGNMENTS"
+                      ? "Save as draft"
+                      : "Upload as draft"}
                 </button>
+
+                {category === "ASSIGNMENTS" && (
+                  <button
+                    type="button"
+                    disabled={
+                      saving ||
+                      batches.length === 0 ||
+                      selectedBatches.length === 0
+                    }
+                    onClick={() => void submitMaterialUpload(true)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-xl disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                  >
+                    <Icon name="send" className="h-4 w-4" />
+                    {saving ? "Publishing..." : "Publish assignment"}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1273,14 +1604,22 @@ export default function FacultyStudyMaterialsPage() {
                 ].map((chip) => {
                   const active = filterCategory === chip.value;
                   const meta = chip.value ? categoryMeta(chip.value) : null;
+                  const unreadCount = chip.value
+                    ? notifCounts[chip.value] || 0
+                    : 0;
 
                   return (
                     <button
                       key={chip.label}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setFilterCategory(chip.value)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                      onClick={() => {
+                        setFilterCategory(chip.value);
+                        if (chip.value && unreadCount > 0) {
+                          void loadNotifications(chip.value);
+                        }
+                      }}
+                      className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                         active
                           ? "bg-gradient-to-r from-blue-700 to-sky-500 text-white shadow-md shadow-blue-700/25"
                           : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-blue-700 hover:ring-blue-300"
@@ -1288,6 +1627,10 @@ export default function FacultyStudyMaterialsPage() {
                     >
                       {meta && <Icon name={meta.icon} className="h-3.5 w-3.5" />}
                       {chip.label}
+                      <CategoryUnreadBadge
+                        count={unreadCount}
+                        className="absolute -right-1.5 -top-1.5 z-10"
+                      />
                     </button>
                   );
                 })}
@@ -1422,6 +1765,20 @@ export default function FacultyStudyMaterialsPage() {
                               <Icon name="download" className="h-3 w-3" />
                               Downloads: {material.download_count}
                             </span>
+
+                            {material.category === "ASSIGNMENTS" &&
+                              material.max_marks != null && (
+                                <span className="rounded-lg bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-100">
+                                  Max Marks: {material.max_marks}
+                                </span>
+                              )}
+
+                            {material.category === "ASSIGNMENTS" &&
+                              material.submission_deadline && (
+                                <span className="rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-100">
+                                  Deadline: {formatDate(material.submission_deadline)}
+                                </span>
+                              )}
                           </div>
 
                           <p className="mt-3 flex items-start gap-2 text-xs text-slate-500">
@@ -1454,6 +1811,29 @@ export default function FacultyStudyMaterialsPage() {
                           <Icon name="download" className="h-3.5 w-3.5" />
                           Download
                         </a>
+
+                        {material.category === "ASSIGNMENTS" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReviewMaterial(material);
+                              void markRead({ material_id: material.id });
+                            }}
+                            className="relative inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 transition hover:bg-violet-100"
+                          >
+                            <Icon name="users" className="h-3.5 w-3.5" />
+                            Submissions ({material.submission_count ?? 0})
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => setEditMaterial(material)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          Edit
+                        </button>
 
                         {material.status === "DRAFT" && (
                           <button
@@ -1524,6 +1904,27 @@ export default function FacultyStudyMaterialsPage() {
           Knowletive SDMS · Faculty Study Materials
         </p>
       </div>
+
+      <FacultySubmissionsModal
+        materialId={reviewMaterial?.id ?? null}
+        materialTitle={reviewMaterial?.title ?? ""}
+        onClose={() => setReviewMaterial(null)}
+        onSubmissionUpdated={() => {
+          void loadMaterials();
+          void refreshNotificationSummary();
+        }}
+      />
+
+      <FacultyMaterialEditModal
+        key={editMaterial?.id ?? "closed"}
+        material={editMaterial}
+        onClose={() => setEditMaterial(null)}
+        onSaved={(msg) => {
+          setNotice(msg);
+          void loadMaterials();
+          void refreshNotificationSummary();
+        }}
+      />
     </main>
   );
 }

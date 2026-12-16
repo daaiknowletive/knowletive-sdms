@@ -86,6 +86,7 @@ class CommunityCommentResponse(BaseModel):
     post_id: UUID
     user_id: UUID
     user_name: str
+    user_profile_pic_url: str | None = None
     parent_comment_id: UUID | None = None
     content: str
     is_deleted: bool
@@ -99,6 +100,7 @@ class CommunityPostResponse(BaseModel):
     id: UUID
     author_id: UUID
     author_name: str
+    author_profile_pic_url: str | None = None
     title: str
     description: str
     category: str

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type Role = "SUPER_ADMIN" | "FACULTY" | "STUDENT";
 
@@ -17,6 +18,7 @@ type Comment = {
   id: string;
   user_id: string;
   user_name: string;
+  user_profile_pic_url?: string | null;
   content: string;
   parent_comment_id: string | null;
   replies?: Comment[];
@@ -27,6 +29,7 @@ type Post = {
   id: string;
   author_id: string;
   author_name: string;
+  author_profile_pic_url?: string | null;
   title: string;
   description: string;
   category: string;
@@ -1038,9 +1041,13 @@ export default function CommunityFeed({ role }: { role: Role }) {
                   <div className="p-5 sm:p-6">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-lg font-bold text-white shadow-md shadow-blue-600/25 ring-2 ring-blue-100">
-                          {post.author_name?.charAt(0)?.toUpperCase() ?? "K"}
-                        </div>
+                        <UserAvatar
+                          src={post.author_profile_pic_url}
+                          name={post.author_name || "K"}
+                          size="md"
+                          className="ring-1 ring-slate-200 shadow-sm"
+                          fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 text-base font-bold text-white shadow-sm"
+                        />
                         <div className="min-w-0">
                           <div className="truncate text-sm font-bold">
                             {post.author_name}
@@ -1238,8 +1245,14 @@ export default function CommunityFeed({ role }: { role: Role }) {
                           <div className="space-y-4">
                             {comments.map((comment) => (
                               <div key={comment.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-                                <div className="text-xs font-bold">
-                                  {comment.user_name}
+                                <div className="flex items-center gap-2 text-xs font-bold">
+                                  <UserAvatar
+                                    src={comment.user_profile_pic_url}
+                                    name={comment.user_name}
+                                    size="xs"
+                                    fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                                  />
+                                  <span>{comment.user_name}</span>
                                 </div>
                                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                                   {comment.content}
@@ -1262,8 +1275,14 @@ export default function CommunityFeed({ role }: { role: Role }) {
                                     key={reply.id}
                                     className="ml-5 mt-3 border-l-2 border-blue-100 pl-3"
                                   >
-                                    <div className="text-xs font-bold">
-                                      {reply.user_name}
+                                    <div className="flex items-center gap-2 text-xs font-bold">
+                                      <UserAvatar
+                                        src={reply.user_profile_pic_url}
+                                        name={reply.user_name}
+                                        sizeClass="h-5 w-5 text-[10px]"
+                                        fallbackClassName="bg-gradient-to-br from-blue-500 to-indigo-600 font-bold text-white"
+                                      />
+                                      <span>{reply.user_name}</span>
                                     </div>
                                     <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                                       {reply.content}

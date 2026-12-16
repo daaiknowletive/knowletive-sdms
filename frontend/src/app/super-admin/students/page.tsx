@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type StudentUser = {
   id: string;
@@ -21,6 +22,7 @@ type Student = {
   admission_date: string | null;
   status: string;
   profile_photo_url: string | null;
+  profile_pic_url?: string | null;
   address: string | null;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
@@ -1071,9 +1073,13 @@ export default function StudentManagementPage() {
                     <tr key={student.id} className="transition hover:bg-blue-50/40">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-2 ring-blue-100">
-                            {(student.user?.full_name || "?").charAt(0).toUpperCase()}
-                          </span>
+                          <UserAvatar
+                            src={student.profile_pic_url ?? student.profile_photo_url}
+                            name={student.user?.full_name || "?"}
+                            sizeClass="h-10 w-10"
+                            className="shadow-md shadow-blue-600/25 ring-2 ring-blue-100"
+                            fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-2 ring-blue-100"
+                          />
                           <div className="min-w-0">
                             <p className="font-semibold text-slate-900">
                               {student.user?.full_name || "Unknown user"}
@@ -1578,14 +1584,23 @@ export default function StudentManagementPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm k-fade">
           <div className="my-8 w-full max-w-2xl k-pop rounded-3xl border border-white/60 bg-white p-6 shadow-[0_30px_80px_-20px_rgba(15,28,51,0.45)] sm:p-8">
             <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                  Student Details
-                </h2>
+              <div className="flex items-center gap-3.5">
+                <UserAvatar
+                  src={viewingStudent.profile_pic_url ?? viewingStudent.profile_photo_url}
+                  name={viewingStudent.user?.full_name || "Student"}
+                  size="xl"
+                  className="shadow-md shadow-blue-600/20 ring-2 ring-blue-100"
+                  fallbackClassName="bg-gradient-to-br from-blue-500 to-blue-700 font-bold text-white shadow-md shadow-blue-600/20 ring-2 ring-blue-100"
+                />
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                    Student Details
+                  </h2>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  Profile and linked user account information.
-                </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Profile and linked user account information.
+                  </p>
+                </div>
               </div>
 
               <button

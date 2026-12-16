@@ -84,6 +84,8 @@ def get_batch_students(
                 "full_name",
                 None,
             ),
+            "profile_photo_url": student.profile_photo_url,
+            "profile_pic_url": student.profile_photo_url,
         }
         for student in students
     ]

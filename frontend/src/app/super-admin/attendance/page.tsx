@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
 
@@ -20,6 +21,8 @@ type Student = {
   student_code: string;
   roll_number: string | null;
   full_name: string | null;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
 };
 
 type AttendanceRecord = {
@@ -52,6 +55,8 @@ type HistoryRecord = {
     full_name?: string | null;
     student_code?: string | null;
     roll_number?: string | null;
+    profile_photo_url?: string | null;
+    profile_pic_url?: string | null;
     user?: {
       full_name?: string | null;
     } | null;
@@ -80,6 +85,8 @@ type AttendanceRow = {
   student_code: string;
   roll_number: string | null;
   full_name: string;
+  profile_photo_url?: string | null;
+  profile_pic_url?: string | null;
   status: AttendanceStatus;
   late_minutes: string;
   remarks: string;
@@ -134,11 +141,6 @@ function avatarGrad(name: string) {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATARS[hash % AVATARS.length];
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] || "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 function shortDate(value: string) {
@@ -751,6 +753,8 @@ export default function AttendanceManagementPage() {
             student_code: student.student_code,
             roll_number: student.roll_number,
             full_name: student.full_name || student.student_code,
+            profile_photo_url: student.profile_photo_url ?? null,
+            profile_pic_url: student.profile_pic_url ?? student.profile_photo_url ?? null,
             status: record?.status || "PRESENT",
             late_minutes:
               record?.late_minutes != null
@@ -887,6 +891,7 @@ export default function AttendanceManagementPage() {
     const summary = new Map<string, {
       studentId: string;
       name: string;
+      profilePhotoUrl: string | null;
       studentCode: string;
       rollNumber: string;
       present: number;
@@ -904,6 +909,8 @@ export default function AttendanceManagementPage() {
         const current = summary.get(studentId) || {
           studentId,
           name: record.student?.user?.full_name || record.student?.full_name || "Name unavailable",
+          profilePhotoUrl:
+            record.student?.profile_pic_url || record.student?.profile_photo_url || null,
           studentCode: record.student?.student_code || "—",
           rollNumber: record.student?.roll_number || "—",
           present: 0,
@@ -912,6 +919,13 @@ export default function AttendanceManagementPage() {
           halfDay: 0,
           total: 0,
         };
+        if (
+          !current.profilePhotoUrl &&
+          (record.student?.profile_pic_url || record.student?.profile_photo_url)
+        ) {
+          current.profilePhotoUrl =
+            record.student.profile_pic_url || record.student.profile_photo_url || null;
+        }
 
         current.total += 1;
         if (record.status === "PRESENT") current.present += 1;
@@ -1490,11 +1504,14 @@ export default function AttendanceManagementPage() {
 
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <span
-                              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xs font-bold text-white shadow-md ${avatarGrad(student.full_name)}`}
-                            >
-                              {initials(student.full_name)}
-                            </span>
+                            <UserAvatar
+                              src={student.profile_pic_url ?? student.profile_photo_url}
+                              name={student.full_name}
+                              sizeClass="h-10 w-10"
+                              initialsMode="two"
+                              className="shadow-md"
+                              fallbackClassName={`bg-gradient-to-br text-xs font-bold text-white shadow-md ${avatarGrad(student.full_name)}`}
+                            />
                             <span className="font-semibold text-slate-900">
                               {student.full_name}
                             </span>
@@ -1835,11 +1852,13 @@ export default function AttendanceManagementPage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <span
-                              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xs font-bold text-white ${avatarGrad(student.name)}`}
-                            >
-                              {initials(student.name)}
-                            </span>
+                            <UserAvatar
+                              src={student.profilePhotoUrl}
+                              name={student.name}
+                              size="md"
+                              initialsMode="two"
+                              fallbackClassName={`bg-gradient-to-br text-xs font-bold text-white ${avatarGrad(student.name)}`}
+                            />
                             <span className="font-semibold text-slate-900">{student.name}</span>
                           </div>
                         </td>
