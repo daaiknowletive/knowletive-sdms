@@ -14,6 +14,7 @@ import {
 } from "@/components/student/AssignmentProgressKpi";
 import { DashboardHeaderAvatar } from "@/components/student/LeaderboardSection";
 import { StudentProfileAvatarEditor } from "@/components/student/StudentProfileAvatarEditor";
+import StudentVideoUpdatesSection from "@/components/video-resources/StudentVideoUpdatesSection";
 
 export const instant = false;
 
@@ -352,131 +353,6 @@ export default async function StudentDashboard() {
 
   const firstName = currentUser.full_name.trim().split(" ")[0];
 
-  type Module = {
-    title: string;
-    description: string;
-    href: string;
-    icon: IconName;
-    tone: Tone;
-    label: string;
-  };
-
-  const moduleGroups: { title: string; items: Module[] }[] = [
-    {
-      title: "MY LEARNING",
-      items: [
-        {
-          title: "Daily Learning Tracker",
-          description:
-            "Record your daily learning hours, completed tasks, achievements and progress.",
-          href: "/student/tracker",
-          icon: "clock",
-          tone: "blue",
-          label: "OPEN TRACKER",
-        },
-        {
-          title: "Daily Work Submissions",
-          description:
-            "Submit your daily assignments, practical work and learning activities.",
-          href: "/student/daily-work",
-          icon: "clipboard",
-          tone: "emerald",
-          label: "OPEN ASSIGNMENTS",
-        },
-        {
-          title: "Study Materials",
-          description:
-            "Access and download notes, assignments, presentations, practicals and learning resources shared by your faculty.",
-          href: "/student/study-materials",
-          icon: "book",
-          tone: "sky",
-          label: "OPEN STUDY MATERIALS",
-        },
-        {
-          title: "Spoken English",
-          description:
-            "Access faculty-shared English lessons, notes, vocabulary and speaking practice assignments.",
-          href: "/student/spoken-english",
-          icon: "mic",
-          tone: "rose",
-          label: "OPEN SPOKEN ENGLISH",
-        },
-        {
-          title: "Academic Scoring",
-          description:
-            "View your published academic scores, category-wise marks and faculty feedback.",
-          href: "/student/scoring",
-          icon: "chart",
-          tone: "violet",
-          label: "VIEW MY SCORES",
-        },
-      ],
-    },
-    {
-      title: "PROJECTS & SUBMISSIONS",
-      items: [
-        {
-          title: "Project Development",
-          description:
-            "Create individual or group projects, record daily progress, manage tasks, milestones and issues, and receive faculty feedback.",
-          href: "/student/projects",
-          icon: "target",
-          tone: "amber",
-          label: "OPEN PROJECT WORKSPACE",
-        },
-        {
-          title: "My Submissions & Feedback",
-          description: "Track your submitted work and view faculty feedback.",
-          href: "/student/submissions",
-          icon: "filetext",
-          tone: "blue",
-          label: "VIEW SUBMISSIONS",
-        },
-      ],
-    },
-    {
-      title: "SUPPORT & COMMUNITY",
-      items: [
-        {
-          title: "Report an Issue",
-          description:
-            "Report academic, technical or other problems to the concerned faculty.",
-          href: "/student/issues",
-          icon: "alert",
-          tone: "amber",
-          label: "OPEN ISSUE CENTRE",
-        },
-        {
-          title: "Faculty Communication",
-          description:
-            "Communicate with your assigned faculty and ask questions.",
-          href: "/student/communication",
-          icon: "message",
-          tone: "sky",
-          label: "OPEN COMMUNICATION",
-        },
-        {
-          title: "Notifications & Announcements",
-          description:
-            "Stay updated with important academic announcements and notifications.",
-          href: "/student/notifications",
-          icon: "bell",
-          tone: "rose",
-          label: "VIEW NOTIFICATIONS",
-        },
-        {
-          title: "Community Feed",
-          description:
-            "Explore job opportunities, internships, career guidance, learning resources and announcements shared by your faculty and administrators.",
-          href: "/student/community",
-          icon: "community",
-          tone: "violet",
-          label: "OPEN COMMUNITY FEED",
-        },
-      ],
-    },
-  ];
-
   const fullName = currentUser.full_name;
 
   const absentCount = Number(currentUser.absentCount ?? 0);
@@ -537,8 +413,6 @@ export default async function StudentDashboard() {
   const initial = currentUser.full_name.charAt(0).toUpperCase();
   const currentPhotoUrl =
     currentUser.profile_photo_url ?? currentUser.profile_pic_url ?? null;
-
-  let cardIndex = 0;
 
   return (
     <AssignmentProgressProvider initialProgress={initialAssignmentProgress}>
@@ -891,86 +765,9 @@ export default async function StudentDashboard() {
               </Link>
             </div>
 
-            {/* STUDENT MODULES + ACCOUNT */}
+            {/* LEARNING RESOURCES & VIDEO UPDATES + ACCOUNT */}
             <div className="mt-10 grid gap-5 xl:grid-cols-3">
-              <section className={`${CARD} p-6 xl:col-span-2`}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3
-                      className={`${BRAND_FONT} font-bold tracking-[-0.03em] text-slate-900`}
-                    >
-                      Student Learning Modules
-                    </h3>
-
-                    <p className="mt-1 text-xs text-slate-400">
-                      Your academic activities and learning workspace
-                    </p>
-                  </div>
-
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-[10px] font-bold tracking-wider text-blue-600 ring-1 ring-blue-100">
-                    STUDENT PORTAL
-                  </span>
-                </div>
-
-                {moduleGroups.map((group) => (
-                  <div key={group.title} className="mt-7">
-                    <div className="mb-3 flex items-center gap-3">
-                      <span className="text-[10px] font-bold tracking-[0.2em] text-slate-400">
-                        {group.title}
-                      </span>
-                      <span className="h-px flex-1 bg-slate-100" />
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {group.items.map((module) => {
-                        const delay = Math.min(cardIndex++, 11) * 40;
-
-                        return (
-                          <Link
-                            key={module.title}
-                            href={module.href}
-                            style={{ animationDelay: `${delay}ms` }}
-                            className="k-rise group rounded-2xl border border-slate-200/80 bg-white p-4 transition duration-300 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-[0_16px_30px_-20px_rgba(37,99,235,0.5)] focus-visible:ring-4 focus-visible:ring-blue-100"
-                          >
-                            <div className="flex items-start gap-3.5">
-                              <div
-                                className={`relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl ring-1 transition duration-300 group-hover:scale-110 ${TONES[module.tone].chip}`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute inset-0 bg-gradient-to-br opacity-0 transition duration-300 group-hover:opacity-100 ${TONES[module.tone].bar}`}
-                                />
-                                <Icon
-                                  name={module.icon}
-                                  className="relative h-5 w-5 transition duration-300 group-hover:text-white"
-                                />
-                              </div>
-
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-slate-900">
-                                  {module.title}
-                                </div>
-
-                                <p className="mt-1.5 text-xs leading-5 text-slate-500">
-                                  {module.description}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="mt-4 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-blue-600">
-                              {module.label}
-                              <Icon
-                                name="arrow"
-                                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1"
-                              />
-                            </div>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </section>
+              <StudentVideoUpdatesSection />
 
               {/* ACCOUNT INFORMATION */}
               <section id="my-profile" className={`${CARD} self-start overflow-hidden`}>

@@ -59,7 +59,8 @@ type IconName =
   | "check"
   | "user"
   | "sparkles"
-  | "trophy";
+  | "trophy"
+  | "video";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   dashboard: (
@@ -186,6 +187,12 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
       <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
       <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="2" y="5" width="15" height="14" rx="2.5" />
+      <path d="m17 10 5-3v10l-5-3z" />
     </>
   ),
 };
@@ -389,6 +396,15 @@ export default async function FacultyDashboard() {
           label: "MANAGE STUDY MATERIALS",
         },
         {
+          title: "Video Learning Resources",
+          description:
+            "Publish YouTube tutorials, Shorts, Drive recordings and learning videos for your students' dashboards.",
+          href: "/faculty/video-resources",
+          icon: "video",
+          tone: "sky",
+          label: "MANAGE VIDEO RESOURCES",
+        },
+        {
           title: "Spoken English",
           description:
             "Create English lessons, share vocabulary and assignments, and support students in improving their communication skills.",
@@ -449,6 +465,7 @@ export default async function FacultyDashboard() {
     { label: "Student Leaderboard", href: "/faculty/leaderboard", icon: "trophy" },
     { label: "Daily Work Submissions", href: "/faculty/daily-work", icon: "clipboard" },
     { label: "Study Materials", href: "/faculty/study-materials", icon: "book" },
+    { label: "Video Resources", href: "/faculty/video-resources", icon: "video" },
     { label: "Post Hub", href: "/faculty/community", icon: "community" },
     { label: "Spoken English", href: "/faculty/spoken-english", icon: "mic" },
     { label: "Attendance Management", href: "/faculty/attendance", icon: "attendance" },

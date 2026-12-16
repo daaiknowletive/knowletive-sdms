@@ -148,7 +148,8 @@ type IconName =
   | "book"
   | "logout"
   | "chevron"
-  | "leaderboard";
+  | "leaderboard"
+  | "video";
 
 interface NavigationChild {
   label: string;
@@ -247,6 +248,14 @@ function DashboardIcon({
           <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
           <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
           <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </svg>
+      );
+
+    case "video":
+      return (
+        <svg {...common}>
+          <rect x="2" y="5" width="15" height="14" rx="2.5" />
+          <path d="m17 10 5-3v10l-5-3z" />
         </svg>
       );
 
@@ -740,6 +749,11 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/study-materials",
     },
     {
+      label: "Video Resources",
+      icon: "video",
+      href: "/super-admin/video-resources",
+    },
+    {
       label: "PostHub",
       icon: "communication",
       href: "/super-admin/community",
@@ -852,6 +866,14 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/study-materials",
       icon: "book",
       tone: "violet",
+    },
+    {
+      title: "Video Learning Resources",
+      description:
+        "Publish and manage YouTube, Shorts, Drive, Vimeo and curated learning videos across batches",
+      href: "/super-admin/video-resources",
+      icon: "video",
+      tone: "sky",
     },
     {
       title: "PostHub",

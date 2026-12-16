@@ -15,7 +15,8 @@ RUN mkdir -p \
     private_uploads/spoken_english \
     private_uploads/community \
     private_uploads/study_materials \
-    private_uploads/profile_photos
+    private_uploads/profile_photos \
+    private_uploads/video_thumbnails
 
 EXPOSE 8000
 

@@ -127,6 +127,11 @@ from app.models.community import (
     CommunityPostLike,
 )
 from app.models.leaderboard import StudentLeaderboardSnapshot
+from app.models.video_resource import (
+    VideoResource,
+    video_resource_batches,
+    video_resource_students,
+)
 
 
 __all__ = [
@@ -225,4 +230,7 @@ __all__ = [
     "CommunityComment",
     "CommunityPostLike",
     "StudentLeaderboardSnapshot",
+    "VideoResource",
+    "video_resource_batches",
+    "video_resource_students",
 ]

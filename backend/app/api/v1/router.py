@@ -27,6 +27,7 @@ from app.api.v1.student_notifications import (
 )
 from app.api.v1.spoken_english import router as spoken_english_router
 from app.api.v1.leaderboard import router as leaderboard_router
+from app.api.v1.video_resources import router as video_resources_router
 
 # Community Feed
 from app.api.v1.community import router as community_router
@@ -56,6 +57,7 @@ api_router.include_router(notifications_router)
 api_router.include_router(student_notifications_router)
 api_router.include_router(spoken_english_router)
 api_router.include_router(leaderboard_router)
+api_router.include_router(video_resources_router)
 
 # Community Feed
 api_router.include_router(community_router)

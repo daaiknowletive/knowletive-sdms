@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     )
     PROFILE_PHOTO_MAX_FILE_SIZE: int = 2 * 1024 * 1024  # 2 MB
 
+    # Video Resource custom thumbnail uploads — separate private storage
+    VIDEO_THUMBNAIL_UPLOAD_DIR: Path = (
+        BACKEND_DIR / "private_uploads" / "video_thumbnails"
+    )
+    VIDEO_THUMBNAIL_MAX_FILE_SIZE: int = 5 * 1024 * 1024  # 5 MB
+
     # Local PostgreSQL configuration
     POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str | None = None

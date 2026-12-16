@@ -21,7 +21,8 @@ type IconName =
   | "menu"
   | "close"
   | "chevron"
-  | "leaderboard";
+  | "leaderboard"
+  | "video";
 
 type NavigationChild = {
   label: string;
@@ -60,6 +61,11 @@ const mainNavigation: NavigationItem[] = [
     label: "Study Materials Monitoring",
     icon: "academic",
     href: "/super-admin/study-materials",
+  },
+  {
+    label: "Video Resources",
+    icon: "video",
+    href: "/super-admin/video-resources",
   },
   { label: "Scoring & Activities", icon: "scoring", href: "/super-admin/scoring"  },
   { label: "Student Leaderboard", icon: "leaderboard", href: "/super-admin/leaderboard" },
@@ -149,6 +155,13 @@ function NavIcon({ name, className = "" }: { name: IconName; className?: string 
           <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
           <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
           <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </svg>
+      );
+    case "video":
+      return (
+        <svg {...common}>
+          <rect x="2" y="5" width="15" height="14" rx="2.5" />
+          <path d="m17 10 5-3v10l-5-3z" />
         </svg>
       );
     case "reports":
