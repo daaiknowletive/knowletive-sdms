@@ -29,10 +29,10 @@ function validatePortalUrl(raw: string | undefined | null): string | null {
 }
 
 export async function GET() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("knowletive_session")?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get("knowletive_session")?.value;
 
+  try {
     if (!token) {
       return NextResponse.json(
         { detail: "Authentication required." },

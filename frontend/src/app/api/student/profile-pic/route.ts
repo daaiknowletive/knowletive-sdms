@@ -4,10 +4,10 @@ import { cookies } from "next/headers";
 const BACKEND_URL = process.env.BACKEND_API_URL;
 
 async function proxyProfilePicRequest(request: NextRequest) {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("knowletive_session")?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get("knowletive_session")?.value;
 
+  try {
     if (!token) {
       return NextResponse.json(
         { detail: "Authentication required." },

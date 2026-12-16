@@ -10,6 +10,8 @@ import StudentLeaderboardSection, {
   DashboardHeaderAvatar,
 } from "@/components/student/LeaderboardSection";
 
+export const instant = false;
+
 interface StudentUser {
   id: string;
   full_name: string;
