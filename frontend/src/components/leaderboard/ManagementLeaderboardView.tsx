@@ -390,9 +390,9 @@ export default function ManagementLeaderboardView({
         );
       }
       setRecalculateNotice(
-        `Recalculated ${json.batches_recalculated ?? 0} batches and ${
-          json.courses_recalculated ?? 0
-        } courses (${json.snapshot_rows ?? 0} ranked snapshot entries).`
+        `Recalculated ${json.batches_recalculated ?? 0} batches (${
+          json.snapshot_rows ?? 0
+        } batch leaderboard entries).`
       );
       await fetchLeaderboard(true);
     } catch (err) {
@@ -455,28 +455,28 @@ export default function ManagementLeaderboardView({
       label: string;
       items: LeaderboardComparisonItem[];
     }> = [];
-    if (role === "SUPER_ADMIN" && (data?.institution_comparisons?.length ?? 0) > 0) {
+    if (role === "SUPER_ADMIN" && (data?.institution_comparisons?.length ?? 0) > 1) {
       tabs.push({
         key: "institutions",
         label: "Colleges / Institutes",
         items: data?.institution_comparisons ?? [],
       });
     }
-    if ((data?.department_comparisons?.length ?? 0) > 0) {
+    if ((data?.department_comparisons?.length ?? 0) > 1) {
       tabs.push({
         key: "departments",
         label: "Departments",
         items: data?.department_comparisons ?? [],
       });
     }
-    if ((data?.course_comparisons?.length ?? 0) > 0) {
+    if ((data?.course_comparisons?.length ?? 0) > 1) {
       tabs.push({
         key: "courses",
         label: "Courses",
         items: data?.course_comparisons ?? [],
       });
     }
-    if ((data?.batch_comparisons?.length ?? 0) > 0) {
+    if ((data?.batch_comparisons?.length ?? 0) > 1) {
       tabs.push({
         key: "batches",
         label: "Batches",
@@ -743,7 +743,10 @@ export default function ManagementLeaderboardView({
               College / Institute
               <select
                 value={institutionId}
-                onChange={(e) => setInstitutionId(e.target.value)}
+                onChange={(e) => {
+                  setInstitutionId(e.target.value);
+                  setBatchId("");
+                }}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
               >
                 <option value="">All Colleges / Institutes</option>
@@ -762,7 +765,10 @@ export default function ManagementLeaderboardView({
                 Department
                 <select
                   value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
+                  onChange={(e) => {
+                    setDepartment(e.target.value);
+                    setBatchId("");
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
                 >
                   <option value="">All Departments</option>
@@ -797,17 +803,20 @@ export default function ManagementLeaderboardView({
           <label className="text-xs font-semibold text-slate-600">
             Batch
             <select
-              value={batchId}
+              value={batchId || data?.scope_id || ""}
               onChange={(e) => setBatchId(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
             >
-              <option value="">All Authorized Batches</option>
-              {(filterOpts?.batches ?? []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                  {b.secondary_label ? ` (${b.secondary_label})` : ""}
-                </option>
-              ))}
+              {(filterOpts?.batches ?? []).length === 0 ? (
+                <option value="">No batches available</option>
+              ) : (
+                (filterOpts?.batches ?? []).map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                    {b.secondary_label ? ` (${b.secondary_label})` : ""}
+                  </option>
+                ))
+              )}
             </select>
           </label>
 
@@ -816,7 +825,10 @@ export default function ManagementLeaderboardView({
               Academic Year
               <select
                 value={academicYearId}
-                onChange={(e) => setAcademicYearId(e.target.value)}
+                onChange={(e) => {
+                  setAcademicYearId(e.target.value);
+                  setBatchId("");
+                }}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
               >
                 <option value="">All Academic Years</option>

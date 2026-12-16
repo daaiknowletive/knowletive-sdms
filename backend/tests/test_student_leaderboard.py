@@ -422,15 +422,19 @@ def test_weighted_leaderboard_missing_marks_tie_breaks_scopes_and_privacy(
     )
     assert client.get("/api/v1/leaderboard/my-rank", headers=headers(fac_user)).status_code == 403
 
-    # Institute scope (Course A): includes s_a2 (from Batch A2 in same Course A), excludes s_b1 (Course B)!
-    inst = client.get(
-        "/api/v1/leaderboard",
-        headers=headers(users["s1"]),
-        params={"scope_type": "INSTITUTE"},
-    ).json()
-    inst_codes = {e["student_code"] for e in inst["entries"]}
-    assert students["s_a2"].student_code in inst_codes
-    assert students["s_b1"].student_code not in inst_codes
+    # Strict single-batch isolation: Student cannot request cross-batch INSTITUTE scope
+    assert (
+        client.get(
+            "/api/v1/leaderboard",
+            headers=headers(users["s1"]),
+            params={"scope_type": "INSTITUTE"},
+        ).status_code
+        == 403
+    )
+    assert all(
+        opt["scope_type"] == "BATCH" for opt in board["available_scopes"]
+    )
+    assert len({e["batch_id"] for e in board["entries"]}) == 1
 
     # Real-time rank change & previous_rank update when s2's assessment improves to 99 -> jumps from #2 to #1!
     s2_score = db_session.scalar(
@@ -952,16 +956,25 @@ def test_role_based_leaderboard_rbac_comparisons_and_consistent_scoring(
         == 403
     )
 
-    # 3. College Faculty RBAC: sees inst1 students (batch_a1 + granted s_a2), forbidden on inst2 / batch_b1
+    # 3. College Faculty RBAC: strict single-batch isolation; defaults to one batch and can switch to authorized batch_a2, forbidden on batch_b1 / inst2
     cf_college = client.get("/api/v1/leaderboard", headers=headers(cf_user))
     assert cf_college.status_code == 200
     cf_data = cf_college.json()
-    cf_codes = {e["student_code"] for e in cf_data["entries"]}
-    assert students["s1"].student_code in cf_codes
-    assert students["s_a2"].student_code in cf_codes
-    assert students["s_b1"].student_code not in cf_codes
-    assert len(cf_data["course_comparisons"]) >= 1
-    assert len(cf_data["batch_comparisons"]) >= 2
+    assert cf_data["scope_type"] == "BATCH"
+    assert len({e["batch_id"] for e in cf_data["entries"]}) <= 1
+    cf_batch_ids = {b["id"] for b in cf_data["filter_options"]["batches"]}
+    assert str(batch_a1.id) in cf_batch_ids
+    assert str(batch_a2.id) in cf_batch_ids
+    assert str(batch_b1.id) not in cf_batch_ids
+
+    cf_a2 = client.get(
+        "/api/v1/leaderboard",
+        headers=headers(cf_user),
+        params={"batch_id": str(batch_a2.id)},
+    ).json()
+    assert {e["student_code"] for e in cf_a2["entries"]} == {
+        students["s_a2"].student_code
+    }
 
     assert (
         client.get(
@@ -980,22 +993,23 @@ def test_role_based_leaderboard_rbac_comparisons_and_consistent_scoring(
         == 403
     )
 
-    # 4. Super Admin: platform-wide access, comparisons, and filters across colleges & departments
-    sa_all = client.get("/api/v1/leaderboard", headers=headers(sa_user))
-    assert sa_all.status_code == 200
-    sa_data = sa_all.json()
-    sa_codes = {e["student_code"] for e in sa_data["entries"]}
-    assert students["s1"].student_code in sa_codes
-    assert students["s_a2"].student_code in sa_codes
-    assert students["s_b1"].student_code in sa_codes
-    assert len(sa_data["institution_comparisons"]) >= 2
-    assert len(sa_data["department_comparisons"]) >= 2
+    # 4. Super Admin: accesses all batches individually (never mixed in one table) and filters cleanly
+    sa_default = client.get("/api/v1/leaderboard", headers=headers(sa_user))
+    assert sa_default.status_code == 200
+    sa_data = sa_default.json()
+    assert sa_data["scope_type"] == "BATCH"
+    assert len({e["batch_id"] for e in sa_data["entries"]}) == 1
+    sa_all_batch_ids = {b["id"] for b in sa_data["filter_options"]["batches"]}
+    assert {str(batch_a1.id), str(batch_a2.id), str(batch_b1.id)}.issubset(
+        sa_all_batch_ids
+    )
 
     sa_inst2 = client.get(
         "/api/v1/leaderboard",
         headers=headers(sa_user),
         params={"institution_id": str(inst2.id), "department": "Information Technology"},
     ).json()
+    assert sa_inst2["scope_id"] == str(batch_b1.id)
     assert {e["student_code"] for e in sa_inst2["entries"]} == {
         students["s_b1"].student_code
     }
@@ -1051,7 +1065,6 @@ def test_role_based_leaderboard_rbac_comparisons_and_consistent_scoring(
     assert recalc.status_code == 200, recalc.text
     recalc_json = recalc.json()
     assert recalc_json["batches_recalculated"] >= 3
-    assert recalc_json["courses_recalculated"] >= 2
     assert recalc_json["snapshot_rows"] >= 4
 
 

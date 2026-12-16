@@ -362,15 +362,15 @@ class LeaderboardService:
 
         if role == RoleCode.STUDENT.value:
             scope_choice = normalized_scope or "BATCH"
-            if scope_choice not in {"BATCH", "INSTITUTE"}:
-                if scope_choice in {"ASSIGNED", "COLLEGE", "ALL"}:
+            if scope_choice != "BATCH":
+                if scope_choice in {"INSTITUTE", "ASSIGNED", "COLLEGE", "ALL"}:
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Students can view leaderboards only within their permitted student group.",
+                        detail="Leaderboard rankings display only students from your enrolled batch.",
                     )
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid leaderboard scope. Choose BATCH or INSTITUTE.",
+                    detail="Invalid leaderboard scope. Choose BATCH.",
                 )
             if (
                 institution_id is not None
@@ -407,7 +407,6 @@ class LeaderboardService:
 
             available_scopes: list[dict] = []
             enrolled_batch_map: dict[UUID, tuple[Batch, Course]] = {}
-            course_map: dict[UUID, Course] = {}
 
             for _, batch, course, _ in enrollments:
                 if batch.id not in enrolled_batch_map:
@@ -419,82 +418,25 @@ class LeaderboardService:
                             "label": batch.name,
                         }
                     )
-                if course.id not in course_map:
-                    course_map[course.id] = course
 
-            for cid, course in course_map.items():
-                available_scopes.append(
-                    {
-                        "scope_type": "INSTITUTE",
-                        "scope_id": cid,
-                        "label": f"{course.name} (Institute)",
-                    }
-                )
-
-            if scope_choice == "BATCH":
-                target_id = batch_id or requested_scope_id
-                if target_id is not None:
-                    if target_id not in enrolled_batch_map:
-                        raise HTTPException(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            detail="You can view leaderboards only for your enrolled batches.",
-                        )
-                    target_batch, _ = enrolled_batch_map[target_id]
-                else:
-                    target_batch = enrollments[0][1]
-
-                return {
-                    "viewer_role": role,
-                    "scope_type": "BATCH",
-                    "scope_id": target_batch.id,
-                    "scope_label": target_batch.name,
-                    "authorized_batch_ids": [target_batch.id],
-                    "batch_ids": [target_batch.id],
-                    "allowed_student_ids": None,
-                    "available_scopes": available_scopes,
-                    "student": student,
-                    "assigned_institution_ids": set(),
-                }
-
-            target_course_id = requested_scope_id
-            if target_course_id is not None:
-                if target_course_id not in course_map:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You can view institute rankings only for your enrolled program.",
-                    )
-                target_course = course_map[target_course_id]
-            else:
-                target_course = enrollments[0][2]
-
-            comparable_batches = [
-                row[0]
-                for row in (
-                    self.db.query(Batch.id)
-                    .filter(
-                        Batch.course_id == target_course.id,
-                        Batch.is_active.is_(True),
-                    )
-                    .all()
-                )
-            ]
-            if batch_id is not None:
-                if batch_id not in comparable_batches or batch_id not in enrolled_batch_map:
+            target_id = batch_id or requested_scope_id
+            if target_id is not None:
+                if target_id not in enrolled_batch_map:
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
                         detail="You can view leaderboards only for your enrolled batches.",
                     )
-                filtered_batches = [batch_id]
+                target_batch, _ = enrolled_batch_map[target_id]
             else:
-                filtered_batches = comparable_batches
+                target_batch = enrollments[0][1]
 
             return {
                 "viewer_role": role,
-                "scope_type": "INSTITUTE",
-                "scope_id": target_course.id,
-                "scope_label": f"{target_course.name} (Institute)",
-                "authorized_batch_ids": comparable_batches,
-                "batch_ids": filtered_batches,
+                "scope_type": "BATCH",
+                "scope_id": target_batch.id,
+                "scope_label": target_batch.name,
+                "authorized_batch_ids": [target_batch.id],
+                "batch_ids": [target_batch.id],
                 "allowed_student_ids": None,
                 "available_scopes": available_scopes,
                 "student": student,
@@ -522,6 +464,7 @@ class LeaderboardService:
                 batch_id=batch_id,
                 academic_year_id=academic_year_id,
                 institution_id=institution_id,
+                department=department,
                 strict_batch_forbidden=True,
             )
 
@@ -594,6 +537,7 @@ class LeaderboardService:
                 batch_id=batch_id,
                 academic_year_id=academic_year_id,
                 institution_id=institution_id,
+                department=department,
                 strict_batch_forbidden=True,
             )
 
@@ -622,6 +566,7 @@ class LeaderboardService:
                 batch_id=batch_id,
                 academic_year_id=academic_year_id,
                 institution_id=institution_id,
+                department=department,
                 strict_batch_forbidden=False,
             )
 
@@ -644,6 +589,7 @@ class LeaderboardService:
         batch_id: UUID | None,
         academic_year_id: UUID | None,
         institution_id: UUID | None,
+        department: str | None = None,
         strict_batch_forbidden: bool,
     ) -> dict:
         authorized_set = set(authorized_batch_ids)
@@ -736,36 +682,77 @@ class LeaderboardService:
                     detail="You are not authorized to view rankings for this institution.",
                 )
 
-        filtered_batch_ids: list[UUID] = []
-        for bid in authorized_batch_ids:
-            meta = batch_meta.get(bid)
-            if meta is None:
-                continue
-            b, c, ay = meta
-            if target_batch_id is not None and b.id != target_batch_id:
-                continue
-            if target_course_id is not None and c.id != target_course_id:
-                continue
-            if academic_year_id is not None and ay.id != academic_year_id:
-                continue
-            filtered_batch_ids.append(bid)
+        candidate_rows = [
+            (b, c, ay)
+            for b, c, ay in batch_rows
+            if (target_course_id is None or c.id == target_course_id)
+            and (academic_year_id is None or ay.id == academic_year_id)
+        ]
 
-        resolved_scope_type = scope_choice
-        resolved_scope_id = UUID(int=0)
-        scope_label = default_label
+        # Enforce strict single-batch leaderboard: never mix students from different batches.
+        if target_batch_id is None and candidate_rows:
+            candidate_ids = [b.id for b, _, _ in candidate_rows]
+            today = date.today()
+            pop_q = (
+                self.db.query(StudentEnrollment.batch_id)
+                .join(Student, Student.id == StudentEnrollment.student_id)
+                .join(User, User.id == Student.user_id)
+                .filter(
+                    StudentEnrollment.batch_id.in_(candidate_ids),
+                    StudentEnrollment.status == "ACTIVE",
+                    Student.status == "ACTIVE",
+                    User.is_active.is_(True),
+                    (
+                        StudentEnrollment.start_date.is_(None)
+                        | (StudentEnrollment.start_date <= today)
+                    ),
+                    (
+                        StudentEnrollment.end_date.is_(None)
+                        | (StudentEnrollment.end_date >= today)
+                    ),
+                )
+            )
+            if allowed_student_ids is not None:
+                pop_q = pop_q.filter(Student.id.in_(allowed_student_ids))
+            clean_dept = department.strip() if department and department.strip() else None
+            if institution_id is not None or clean_dept is not None:
+                pop_q = pop_q.join(
+                    StudentEducationRecord,
+                    StudentEducationRecord.student_id == Student.id,
+                ).filter(StudentEducationRecord.is_current.is_(True))
+                if institution_id is not None:
+                    pop_q = pop_q.filter(
+                        StudentEducationRecord.institution_id == institution_id
+                    )
+                if clean_dept is not None:
+                    pop_q = pop_q.filter(
+                        func.lower(func.trim(StudentEducationRecord.department))
+                        == clean_dept.lower()
+                    )
+            populated_set = {row[0] for row in pop_q.distinct().all()}
+            chosen = next(
+                (b.id for b, _, _ in candidate_rows if b.id in populated_set),
+                candidate_rows[0][0].id,
+            )
+            target_batch_id = chosen
+
+        filtered_batch_ids: list[UUID] = []
+        if target_batch_id is not None and target_batch_id in batch_meta:
+            b, c, ay = batch_meta[target_batch_id]
+            matches_course = target_course_id is None or c.id == target_course_id
+            matches_ay = academic_year_id is None or ay.id == academic_year_id
+            if matches_course and matches_ay:
+                filtered_batch_ids = [b.id]
+
         if target_batch_id is not None and target_batch_id in batch_meta:
             b, _, _ = batch_meta[target_batch_id]
             resolved_scope_type = "BATCH"
             resolved_scope_id = b.id
             scope_label = b.name
-        elif target_course_id is not None:
-            course_obj = (
-                self.db.query(Course).filter(Course.id == target_course_id).first()
-            )
-            if course_obj is not None:
-                resolved_scope_type = "INSTITUTE"
-                resolved_scope_id = course_obj.id
-                scope_label = f"{course_obj.name} (Program)"
+        else:
+            resolved_scope_type = "BATCH"
+            resolved_scope_id = UUID(int=0)
+            scope_label = default_label
 
         return {
             "viewer_role": viewer_role,
@@ -773,6 +760,8 @@ class LeaderboardService:
             "scope_id": resolved_scope_id,
             "scope_label": scope_label,
             "authorized_batch_ids": authorized_batch_ids,
+            "selected_course_id": target_course_id,
+            "selected_academic_year_id": academic_year_id,
             "batch_ids": filtered_batch_ids,
             "allowed_student_ids": allowed_student_ids,
             "available_scopes": available_scopes,
@@ -1001,6 +990,8 @@ class LeaderboardService:
         authorized_batch_ids: list[UUID],
         allowed_student_ids: set[UUID] | None,
         assigned_institution_ids: set[UUID],
+        selected_course_id: UUID | None = None,
+        selected_academic_year_id: UUID | None = None,
     ) -> dict:
         if viewer_role == RoleCode.STUDENT.value:
             return {
@@ -1026,9 +1017,20 @@ class LeaderboardService:
         batches_list: list[dict] = []
         ay_map: dict[UUID, dict] = {}
         for batch, course, ay in batch_rows:
-            batches_list.append(
-                {"id": str(batch.id), "label": batch.name, "secondary_label": course.name}
-            )
+            if (
+                (selected_course_id is None or course.id == selected_course_id)
+                and (
+                    selected_academic_year_id is None
+                    or ay.id == selected_academic_year_id
+                )
+            ):
+                batches_list.append(
+                    {
+                        "id": str(batch.id),
+                        "label": batch.name,
+                        "secondary_label": course.name,
+                    }
+                )
             if course.id not in courses_map:
                 courses_map[course.id] = {
                     "id": str(course.id),
@@ -1731,6 +1733,8 @@ class LeaderboardService:
             authorized_batch_ids=ctx["authorized_batch_ids"],
             allowed_student_ids=ctx["allowed_student_ids"],
             assigned_institution_ids=ctx["assigned_institution_ids"],
+            selected_course_id=ctx.get("selected_course_id"),
+            selected_academic_year_id=ctx.get("selected_academic_year_id"),
         )
 
         if viewer_role != RoleCode.STUDENT.value:
@@ -2070,33 +2074,20 @@ class LeaderboardService:
         invalidate_leaderboard_cache()
 
         active_batches = (
-            self.db.query(Batch.id, Batch.course_id)
+            self.db.query(Batch.id)
             .filter(Batch.is_active.is_(True))
             .all()
         )
-        batches_by_course: dict[UUID, list[UUID]] = {}
-        batch_ids: list[UUID] = []
-        for bid, cid in active_batches:
-            batch_ids.append(bid)
-            batches_by_course.setdefault(cid, []).append(bid)
-
         batches_recalculated = 0
-        for bid in batch_ids:
+        for (bid,) in active_batches:
             self._compute_and_sync_scope("BATCH", bid, [bid])
             batches_recalculated += 1
 
-        active_courses = (
-            self.db.query(Course.id)
-            .filter(Course.is_active.is_(True))
-            .all()
-        )
-        courses_recalculated = 0
-        for (cid,) in active_courses:
-            course_batch_ids = batches_by_course.get(cid, [])
-            if not course_batch_ids:
-                continue
-            self._compute_and_sync_scope("INSTITUTE", cid, course_batch_ids)
-            courses_recalculated += 1
+        # Remove any stale cross-batch INSTITUTE snapshots so rankings remain strictly per batch.
+        self.db.query(StudentLeaderboardSnapshot).filter(
+            StudentLeaderboardSnapshot.scope_type == "INSTITUTE"
+        ).delete(synchronize_session=False)
+        self.db.commit()
 
         snapshot_rows = (
             self.db.query(func.count(StudentLeaderboardSnapshot.id)).scalar() or 0
@@ -2104,7 +2095,7 @@ class LeaderboardService:
 
         return {
             "batches_recalculated": batches_recalculated,
-            "courses_recalculated": courses_recalculated,
+            "courses_recalculated": 0,
             "snapshot_rows": int(snapshot_rows),
             "recalculated_at": datetime.now(timezone.utc),
         }
