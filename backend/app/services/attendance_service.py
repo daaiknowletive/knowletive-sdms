@@ -15,7 +15,11 @@ from app.schemas.attendance import (
     AttendanceCreate,
     AttendanceUpdate,
 )
+import logging
+from app.services.email_notification_service import EmailNotificationService
 from app.services.leaderboard_service import invalidate_leaderboard_cache
+
+logger = logging.getLogger(__name__)
 
 
 class AttendanceService:
@@ -30,6 +34,46 @@ class AttendanceService:
 
     def _get_role(self, current_user) -> str:
         return current_user.role.code.upper()
+
+    def _dispatch_submission_email_alerts(
+        self,
+        *,
+        session: AttendanceSession,
+        newly_absent_student_ids: list[UUID],
+        evaluated_student_ids: list[UUID],
+        triggered_by_user_id: UUID,
+    ) -> None:
+        """Queue individual absence and low-attendance emails after attendance commits."""
+        if not session.is_submitted:
+            return
+        try:
+            email_svc = EmailNotificationService(self.db)
+            queued_ids: list[UUID] = []
+            if newly_absent_student_ids:
+                queued_ids.extend(
+                    email_svc.enqueue_absence_alerts_for_session(
+                        session=session,
+                        newly_absent_student_ids=newly_absent_student_ids,
+                        triggered_by_user_id=triggered_by_user_id,
+                    )
+                )
+            if evaluated_student_ids:
+                queued_ids.extend(
+                    email_svc.enqueue_low_attendance_alerts_for_session(
+                        session=session,
+                        evaluated_student_ids=evaluated_student_ids,
+                        triggered_by_user_id=triggered_by_user_id,
+                    )
+                )
+            if queued_ids:
+                self.db.commit()
+                email_svc.trigger_async_dispatch(queued_ids)
+        except Exception:
+            logger.exception(
+                "Failed to queue attendance alert emails for session %s",
+                session.id,
+            )
+            self.db.rollback()
 
     def _deny_college_faculty_write(self, current_user):
         """
@@ -321,6 +365,18 @@ class AttendanceService:
                 self.db.commit()
                 self.db.refresh(existing_session)
                 invalidate_leaderboard_cache()
+                if existing_session.is_submitted:
+                    absent_ids = [
+                        record.student_id
+                        for record in existing_session.records
+                        if record.status == "ABSENT"
+                    ]
+                    self._dispatch_submission_email_alerts(
+                        session=existing_session,
+                        newly_absent_student_ids=absent_ids,
+                        evaluated_student_ids=absent_ids,
+                        triggered_by_user_id=current_user.id,
+                    )
                 return existing_session
             except IntegrityError:
                 self.db.rollback()
@@ -362,6 +418,19 @@ class AttendanceService:
             self.db.commit()
             self.db.refresh(session)
             invalidate_leaderboard_cache()
+
+            if session.is_submitted:
+                absent_ids = [
+                    record.student_id
+                    for record in payload.records
+                    if record.status.value == "ABSENT"
+                ]
+                self._dispatch_submission_email_alerts(
+                    session=session,
+                    newly_absent_student_ids=absent_ids,
+                    evaluated_student_ids=absent_ids,
+                    triggered_by_user_id=current_user.id,
+                )
 
             return session
 
@@ -547,6 +616,8 @@ class AttendanceService:
         )
 
         try:
+            was_submitted = bool(session.is_submitted)
+
             if "remarks" in payload.model_fields_set:
                 session.remarks = payload.remarks
 
@@ -560,6 +631,10 @@ class AttendanceService:
                 session.id,
                 [record_data.student_id for record_data in payload.records],
             )
+            previous_status_by_student = {
+                student_id: rec.status
+                for student_id, rec in existing_map.items()
+            }
 
             # Update existing records without deleting them.
             for record_data in payload.records:
@@ -584,6 +659,34 @@ class AttendanceService:
             self.db.commit()
             self.db.refresh(session)
             invalidate_leaderboard_cache()
+
+            if session.is_submitted:
+                if not was_submitted:
+                    newly_absent_ids = [
+                        record.student_id
+                        for record in session.records
+                        if record.status == "ABSENT"
+                    ]
+                    evaluated_ids = list(newly_absent_ids)
+                else:
+                    newly_absent_ids = [
+                        record.student_id
+                        for record in payload.records
+                        if record.status.value == "ABSENT"
+                        and previous_status_by_student.get(record.student_id) != "ABSENT"
+                    ]
+                    evaluated_ids = [
+                        record.student_id
+                        for record in payload.records
+                        if record.status.value == "ABSENT"
+                    ]
+
+                self._dispatch_submission_email_alerts(
+                    session=session,
+                    newly_absent_student_ids=newly_absent_ids,
+                    evaluated_student_ids=evaluated_ids,
+                    triggered_by_user_id=current_user.id,
+                )
 
             return session
 

@@ -37,17 +37,7 @@ export default function NotificationBell({
   const [loading, setLoading] = useState(false);
   const [openingId, setOpeningId] = useState<string | number | null>(null);
 
-  const fetchNotifications = useCallback(async () => {
-    if (useCentralStudentState && studentContext) {
-      setLoading(true);
-      try {
-        await studentContext.refreshNotifications();
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
+  const fetchLegacyNotifications = useCallback(async () => {
     try {
       const response = await fetch(
         "/api/notifications?page=1&page_size=100",
@@ -74,31 +64,53 @@ export default function NotificationBell({
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
     }
-  }, [filterTitle, studentContext, useCentralStudentState]);
+  }, [filterTitle]);
+
+  const fetchNotifications = useCallback(async () => {
+    if (useCentralStudentState && studentContext) {
+      setLoading(true);
+      try {
+        await studentContext.refreshNotifications();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    await fetchLegacyNotifications();
+  }, [fetchLegacyNotifications, studentContext, useCentralStudentState]);
 
   useEffect(() => {
     if (useCentralStudentState) return;
 
-    fetchNotifications();
+    let cancelled = false;
+    const syncInitial = async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await fetchLegacyNotifications();
+      }
+    };
+    void syncInitial();
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        fetchNotifications();
+        void fetchLegacyNotifications();
       }
     }, 15000);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        fetchNotifications();
+        void fetchLegacyNotifications();
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      cancelled = true;
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [fetchNotifications, useCentralStudentState]);
+  }, [fetchLegacyNotifications, useCentralStudentState]);
 
   const activeNotifications: Notification[] =
     useCentralStudentState && studentContext
@@ -199,6 +211,15 @@ export default function NotificationBell({
             d="M10 21h4"
           />
         </svg>
+
+        {activeUnreadCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-white"
+          >
+            {activeUnreadCount > 99 ? "99+" : activeUnreadCount}
+          </span>
+        )}
       </button>
 
       {/* NOTIFICATION DROPDOWN */}

@@ -4,6 +4,7 @@ import uuid
 from sqlalchemy import (
     Column,
     String,
+    Table,
     Text,
     Boolean,
     DateTime,
@@ -18,6 +19,24 @@ from sqlalchemy.orm import relationship
 from app.db.base import Base
 
 
+announcement_target_students = Table(
+    "announcement_target_students",
+    Base.metadata,
+    Column(
+        "announcement_id",
+        UUID(as_uuid=True),
+        ForeignKey("announcements.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "student_id",
+        UUID(as_uuid=True),
+        ForeignKey("students.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+
 class Announcement(Base):
     __tablename__ = "announcements"
 
@@ -26,12 +45,27 @@ class Announcement(Base):
     title = Column(String(200), nullable=False)
     message = Column(Text, nullable=False)
 
-    # ALL, FACULTY, STUDENTS, BATCH
+    # ALL, FACULTY, STUDENTS, BATCH, COURSE, SELECTED_STUDENTS
     audience = Column(String(30), nullable=False, default="ALL")
+
+    category = Column(String(60), nullable=True, default="GENERAL")
+    priority = Column(
+        String(20),
+        nullable=False,
+        default="NORMAL",
+        server_default="NORMAL",
+    )
 
     target_batch_id = Column(
         UUID(as_uuid=True),
         ForeignKey("batches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    target_course_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("courses.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -63,11 +97,21 @@ class Announcement(Base):
 
     creator = relationship("User")
     target_batch = relationship("Batch")
+    target_course = relationship("Course")
+    target_students = relationship(
+        "Student",
+        secondary=announcement_target_students,
+        lazy="selectin",
+    )
 
     notifications = relationship(
         "Notification",
         back_populates="announcement",
     )
+
+    @property
+    def target_student_ids(self) -> list[uuid.UUID]:
+        return [student.id for student in (self.target_students or [])]
 
 
 class Notification(Base):

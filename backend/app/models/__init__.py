@@ -109,6 +109,12 @@ from app.models.study_material import (
 from app.models.notification import (
     Announcement,
     Notification,
+    announcement_target_students,
+)
+from app.models.email_notification import (
+    EmailConfiguration,
+    EmailNotificationLog,
+    EmailNotificationEvent,
 )
 
 from app.models.spoken_english import (
@@ -216,6 +222,11 @@ __all__ = [
 
     "Announcement",
     "Notification",
+    "announcement_target_students",
+
+    "EmailConfiguration",
+    "EmailNotificationLog",
+    "EmailNotificationEvent",
 
     "SpokenEnglishLesson",
     "SpokenEnglishMaterial",

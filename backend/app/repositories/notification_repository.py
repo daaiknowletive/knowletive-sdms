@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.roles import RoleCode
 from app.models.identity import User, Role
+from app.models.organization import Batch
 from app.models.people import (
     Student,
     StudentEnrollment,
@@ -39,7 +40,13 @@ class NotificationRepository:
             .all()
         )
 
-    def get_active_recipients(self, audience: str, batch_id=None):
+    def get_active_recipients(
+        self,
+        audience: str,
+        batch_id=None,
+        course_id=None,
+        student_ids: list[UUID] | None = None,
+    ):
         query = self.db.query(User).filter(User.is_active.is_(True))
 
         if audience == "ALL":
@@ -124,6 +131,54 @@ class NotificationRepository:
             }
 
             return list(recipients.values())
+
+        if audience == "COURSE":
+            if course_id is None:
+                return []
+
+            today = date.today()
+            return (
+                self.db.query(User)
+                .join(Student, Student.user_id == User.id)
+                .join(
+                    StudentEnrollment,
+                    StudentEnrollment.student_id == Student.id,
+                )
+                .join(Batch, Batch.id == StudentEnrollment.batch_id)
+                .filter(
+                    User.is_active.is_(True),
+                    Student.status == "ACTIVE",
+                    Batch.course_id == course_id,
+                    Batch.is_active.is_(True),
+                    StudentEnrollment.status == "ACTIVE",
+                    (
+                        StudentEnrollment.start_date.is_(None)
+                        | (StudentEnrollment.start_date <= today)
+                    ),
+                    (
+                        StudentEnrollment.end_date.is_(None)
+                        | (StudentEnrollment.end_date >= today)
+                    ),
+                )
+                .distinct()
+                .all()
+            )
+
+        if audience == "SELECTED_STUDENTS":
+            if not student_ids:
+                return []
+
+            return (
+                self.db.query(User)
+                .join(Student, Student.user_id == User.id)
+                .filter(
+                    User.is_active.is_(True),
+                    Student.status == "ACTIVE",
+                    Student.id.in_(student_ids),
+                )
+                .distinct()
+                .all()
+            )
 
         return []
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 interface AssignmentAttachment {
@@ -25,7 +25,14 @@ interface Assignment {
   status: string;
   created_at: string;
   attachments?: AssignmentAttachment[];
-  student_status?: "PUBLISHED" | "SUBMITTED" | "EVALUATED" | "RETURNED" | "OVERDUE" | string | null;
+  student_status?:
+    | "PUBLISHED"
+    | "SUBMITTED"
+    | "EVALUATED"
+    | "RETURNED"
+    | "OVERDUE"
+    | string
+    | null;
   latest_submission_id?: string | null;
   latest_attempt_number?: number | null;
   submitted_at?: string | null;
@@ -70,7 +77,12 @@ function getAttachmentMeta(filename: string) {
   const dotIdx = filename.lastIndexOf(".");
   const ext = dotIdx >= 0 ? filename.slice(dotIdx).toLowerCase() : "";
   if (ext === ".pdf") {
-    return { ext: ".pdf", label: "PDF", badge: "bg-red-50 text-red-700 border-red-200", isPdf: true };
+    return {
+      ext: ".pdf",
+      label: "PDF",
+      badge: "bg-red-50 text-red-700 border-red-200",
+      isPdf: true,
+    };
   }
   if (ext === ".doc" || ext === ".docx") {
     return {
@@ -159,6 +171,8 @@ interface FailedAttempt {
   attemptedAt: string;
 }
 
+type AssignmentFilter = "ALL" | "PENDING" | "SUBMITTED" | "EVALUATED";
+
 function getSubmissionStatusBadge(status: string) {
   const s = (status || "").toUpperCase();
   if (s === "SUBMITTED") {
@@ -230,16 +244,26 @@ export default function StudentDailyWorkPage() {
   const [success, setSuccess] = useState("");
   const [submissionConfirmation, setSubmissionConfirmation] =
     useState<SubmissionConfirmation | null>(null);
-  const [failedAttempt, setFailedAttempt] = useState<FailedAttempt | null>(null);
+  const [failedAttempt, setFailedAttempt] = useState<FailedAttempt | null>(
+    null
+  );
 
   const [showHistory, setShowHistory] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<AssignmentAttachment | null>(null);
 
+  // Workspace navigation & filter states
+  const [assignmentSearch, setAssignmentSearch] = useState("");
+  const [assignmentFilter, setAssignmentFilter] =
+    useState<AssignmentFilter>("ALL");
+  const [tabletLeftTab, setTabletLeftTab] = useState<
+    "assignments" | "details"
+  >("assignments");
+  const [mobileStep, setMobileStep] = useState<1 | 2 | 3>(1);
+
   const loadAssignments = useCallback(async (silent = false) => {
     try {
       if (!silent) {
-        setLoading(true);
         setError("");
       }
 
@@ -251,9 +275,7 @@ export default function StudentDailyWorkPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.detail || "Unable to load assignments."
-        );
+        throw new Error(data.detail || "Unable to load assignments.");
       }
 
       const items: Assignment[] = Array.isArray(data)
@@ -267,7 +289,6 @@ export default function StudentDailyWorkPage() {
           if (previous) {
             return items.find((item) => item.id === previous.id) || items[0];
           }
-
           return items[0];
         });
       } else {
@@ -277,9 +298,7 @@ export default function StudentDailyWorkPage() {
     } catch (err) {
       if (!silent) {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load assignments."
+          err instanceof Error ? err.message : "Unable to load assignments."
         );
       }
     } finally {
@@ -301,14 +320,10 @@ export default function StudentDailyWorkPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.detail || "Unable to load submission history."
-        );
+        throw new Error(data.detail || "Unable to load submission history.");
       }
 
-      setSubmissions(
-        Array.isArray(data) ? data : data.items || []
-      );
+      setSubmissions(Array.isArray(data) ? data : data.items || []);
     } catch (err) {
       setSubmissions([]);
       setError(
@@ -320,7 +335,17 @@ export default function StudentDailyWorkPage() {
   }, []);
 
   useEffect(() => {
-    void loadAssignments();
+    let cancelled = false;
+    const init = async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await loadAssignments();
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, [loadAssignments]);
 
   useEffect(() => {
@@ -340,14 +365,38 @@ export default function StudentDailyWorkPage() {
   const selectedAssignmentId = selectedAssignment?.id ?? "";
 
   useEffect(() => {
-    if (selectedAssignmentId) {
-      void loadSubmissions(selectedAssignmentId);
+    if (!selectedAssignmentId) return;
+    let cancelled = false;
+    const fetchSubs = async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await loadSubmissions(selectedAssignmentId);
+      }
+    };
+    void fetchSubs();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAssignmentId, loadSubmissions]);
+
+  const handleSelectAssignment = (assignment: Assignment) => {
+    if (assignment.id !== selectedAssignmentId) {
       setSubmissionText("");
       setSelectedFiles([]);
       setShowHistory(false);
       setPreviewAttachment(null);
     }
-  }, [selectedAssignmentId, loadSubmissions]);
+    setSelectedAssignment(assignment);
+    setError("");
+    setSuccess("");
+    setTabletLeftTab("details");
+    setMobileStep(2);
+  };
+
+  const handleRefreshAssignments = () => {
+    setLoading(true);
+    void loadAssignments();
+  };
 
   const latestSubmission = submissions.length
     ? [...submissions].sort(
@@ -358,19 +407,14 @@ export default function StudentDailyWorkPage() {
   const canSubmit = Boolean(
     selectedAssignment &&
       selectedAssignment.status === "PUBLISHED" &&
-      (
-        !latestSubmission ||
-        (
-          selectedAssignment.allow_resubmissions &&
-          latestSubmission.status !== "RETURNED"
-        ) ||
-        latestSubmission.status === "RETURNED"
-      )
+      (!latestSubmission ||
+        (selectedAssignment.allow_resubmissions &&
+          latestSubmission.status !== "RETURNED") ||
+        latestSubmission.status === "RETURNED")
   );
 
   const pendingUploadForSelectedAssignment = Boolean(
-    selectedAssignment &&
-      pendingUpload?.assignmentId === selectedAssignment.id
+    selectedAssignment && pendingUpload?.assignmentId === selectedAssignment.id
   );
 
   const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -384,8 +428,10 @@ export default function StudentDailyWorkPage() {
     }
 
     for (const file of files) {
-      if (!file.name.toLowerCase().endsWith(".pdf") ||
-          file.type !== "application/pdf") {
+      if (
+        !file.name.toLowerCase().endsWith(".pdf") ||
+        file.type !== "application/pdf"
+      ) {
         setError(`${file.name}: Only PDF files are allowed.`);
         event.target.value = "";
         return;
@@ -468,8 +514,9 @@ export default function StudentDailyWorkPage() {
           assignmentId: selectedAssignment.id,
           assignmentTitle: selectedAssignment.title,
           submissionId: pendingUpload.submissionId,
-          attemptNumber: (latestSubmission?.attempt_number ?? 1),
-          submittedAt: latestSubmission?.submitted_at || new Date().toISOString(),
+          attemptNumber: latestSubmission?.attempt_number ?? 1,
+          submittedAt:
+            latestSubmission?.submitted_at || new Date().toISOString(),
           status: "SUBMITTED",
           fileCount: selectedFiles.length,
         });
@@ -578,738 +625,1147 @@ export default function StudentDailyWorkPage() {
 
   const formatDate = (value?: string | null) => {
     if (!value) return "Not specified";
-
     const date = new Date(value);
-
     if (Number.isNaN(date.getTime())) return "Invalid date";
-
     return date.toLocaleString("en-IN", {
       dateStyle: "medium",
       timeStyle: "short",
     });
   };
 
-  return (
-    <main className="min-h-screen bg-[#f4f7fc] text-[#17243a]">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+  const submittedCount = useMemo(
+    () =>
+      assignments.filter((item) =>
+        ["SUBMITTED", "EVALUATED", "RETURNED"].includes(
+          (item.student_status || "").toUpperCase()
+        )
+      ).length,
+    [assignments]
+  );
 
-        {/* HEADER */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs text-[#7b8ba5]">
+  const evaluatedCount = useMemo(
+    () =>
+      assignments.filter(
+        (item) => (item.student_status || "").toUpperCase() === "EVALUATED"
+      ).length,
+    [assignments]
+  );
+
+  const pendingAssignmentsCount = useMemo(
+    () =>
+      assignments.filter((item) => {
+        const s = (item.student_status || "PUBLISHED").toUpperCase();
+        return s === "PUBLISHED" || s === "OVERDUE" || s === "RETURNED";
+      }).length,
+    [assignments]
+  );
+
+  const filteredAssignments = useMemo(() => {
+    const term = assignmentSearch.trim().toLowerCase();
+    return assignments.filter((item) => {
+      const effectiveStatus = (
+        item.student_status ||
+        item.status ||
+        "PUBLISHED"
+      ).toUpperCase();
+      if (
+        assignmentFilter === "PENDING" &&
+        effectiveStatus !== "PUBLISHED" &&
+        effectiveStatus !== "OVERDUE" &&
+        effectiveStatus !== "RETURNED"
+      ) {
+        return false;
+      }
+      if (
+        assignmentFilter === "SUBMITTED" &&
+        !["SUBMITTED", "EVALUATED", "RETURNED"].includes(effectiveStatus)
+      ) {
+        return false;
+      }
+      if (
+        assignmentFilter === "EVALUATED" &&
+        effectiveStatus !== "EVALUATED"
+      ) {
+        return false;
+      }
+      if (!term) return true;
+      return item.title.toLowerCase().includes(term);
+    });
+  }, [assignments, assignmentFilter, assignmentSearch]);
+
+  return (
+    <main className="flex min-h-screen flex-col bg-[#f4f7fc] text-[#17243a] lg:h-dvh lg:overflow-hidden">
+      {/* HEADER + COMPACT COLOURED KPI STRIP */}
+      <header className="shrink-0 border-b border-slate-200/90 bg-white px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-[#7b8ba5]">
               Knowletive / Student Portal
             </p>
-
-            <h1 className="mt-1 text-2xl font-bold">
-              Daily Work Submissions
-            </h1>
-
-            <p className="mt-1 text-sm text-[#718096]">
-              View assignments, submit practical work and check your results.
-            </p>
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+                Daily Work Submissions
+              </h1>
+              <span className="hidden text-xs text-[#718096] sm:inline">
+                View assignments, submit practical work and check your results.
+              </span>
+            </div>
           </div>
 
-          <Link
-            href="/student/dashboard"
-            className="rounded-lg border border-[#dce4ef] bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
-          >
-            Back to Dashboard
-          </Link>
-        </div>
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {/* 3 Light-Coloured KPI Cards */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-sky-200 bg-sky-50/85 px-3 py-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-700">
+                  Available assignments
+                </p>
+                <p className="text-base font-bold text-sky-950">
+                  {assignments.length}
+                </p>
+              </div>
+              <div className="rounded-xl border border-violet-200 bg-violet-50/85 px-3 py-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700">
+                  Submitted assignments
+                </p>
+                <p className="text-base font-bold text-violet-950">
+                  {submittedCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/85 px-3 py-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                  Evaluated assignments
+                </p>
+                <p className="text-base font-bold text-emerald-950">
+                  {evaluatedCount}
+                </p>
+              </div>
+            </div>
 
+            <Link
+              href="/student/dashboard"
+              className="rounded-xl border border-[#dce4ef] bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50/40 hover:text-blue-700 sm:text-sm"
+            >
+              Back to Dashboard
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-3 px-4 py-3 sm:px-6">
         {/* ALERTS & SUBMISSION CONFIRMATION */}
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 shadow-sm"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
-                  !
-                </span>
-                <div>
-                  <p className="font-semibold text-red-900">Submission Failed</p>
-                  <p className="mt-1">{error}</p>
+        {(error ||
+          (submissionConfirmation &&
+            selectedAssignment &&
+            submissionConfirmation.assignmentId === selectedAssignment.id) ||
+          success) && (
+          <div className="shrink-0 space-y-2">
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+                      !
+                    </span>
+                    <div>
+                      <p className="font-semibold text-red-900">
+                        Submission Failed
+                      </p>
+                      <p className="mt-0.5 text-xs sm:text-sm">{error}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {failedAttempt &&
+                      selectedAssignment &&
+                      failedAttempt.assignmentId === selectedAssignment.id &&
+                      !submitting && (
+                        <button
+                          type="button"
+                          onClick={() => void performSubmitWork()}
+                          className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                        >
+                          Retry Submission
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => setError("")}
+                      className="text-xs font-bold text-red-700 hover:underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
                 </div>
               </div>
-              {failedAttempt &&
-                selectedAssignment &&
-                failedAttempt.assignmentId === selectedAssignment.id &&
-                !submitting && (
+            )}
+
+            {submissionConfirmation &&
+            selectedAssignment &&
+            submissionConfirmation.assignmentId === selectedAssignment.id ? (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-900 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <svg
+                        className="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m5 12 5 5L20 7" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-emerald-950">
+                          Assignment Submitted Successfully!
+                        </h3>
+                        <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          {submissionConfirmation.status}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-emerald-800">
+                        Your assignment has been successfully submitted. You can
+                        view your submission in My Submission History.
+                      </p>
+                      <div className="mt-2 grid gap-2 text-[11px] text-emerald-900 sm:grid-cols-4">
+                        <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                          <span className="block text-[10px] text-emerald-700">
+                            Assignment
+                          </span>
+                          <span className="font-semibold">
+                            {submissionConfirmation.assignmentTitle}
+                          </span>
+                        </div>
+                        <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                          <span className="block text-[10px] text-emerald-700">
+                            Submission Date
+                          </span>
+                          <span className="font-semibold">
+                            {formatDateOnly(submissionConfirmation.submittedAt)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                          <span className="block text-[10px] text-emerald-700">
+                            Submission Time
+                          </span>
+                          <span className="font-semibold">
+                            {formatTimeOnly(submissionConfirmation.submittedAt)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                          <span className="block text-[10px] text-emerald-700">
+                            Attempt Number
+                          </span>
+                          <span className="font-semibold">
+                            Attempt #{submissionConfirmation.attemptNumber}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void performSubmitWork()}
-                    className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                    onClick={() => {
+                      setSubmissionConfirmation(null);
+                      setSuccess("");
+                    }}
+                    className="text-xs font-bold text-emerald-800 hover:underline"
                   >
-                    Retry Submission
+                    Dismiss
                   </button>
-                )}
-            </div>
+                </div>
+              </div>
+            ) : success ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700 sm:text-sm">
+                <span>{success}</span>
+                <button
+                  type="button"
+                  onClick={() => setSuccess("")}
+                  className="text-xs font-bold text-emerald-800 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
 
-        {submissionConfirmation &&
-        selectedAssignment &&
-        submissionConfirmation.assignmentId === selectedAssignment.id ? (
-          <div
-            role="status"
-            className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900 shadow-sm"
+        {/* MOBILE STEP SWITCHER (< md) */}
+        <nav
+          aria-label="Assignment workspace steps"
+          className="grid shrink-0 grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-1 md:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setMobileStep(1)}
+            className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${
+              mobileStep === 1
+                ? "bg-blue-700 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                  <svg
-                    className="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2.5}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m5 12 5 5L20 7" />
-                  </svg>
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-emerald-950">
-                      Assignment Submitted Successfully!
-                    </h3>
-                    <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                      {submissionConfirmation.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-emerald-800">
-                    Your assignment has been successfully submitted. You can view your submission in My Submission History.
-                  </p>
-                  <div className="mt-3 grid gap-2 text-xs text-emerald-900 sm:grid-cols-4">
-                    <div className="rounded-lg bg-white/70 px-3 py-2">
-                      <span className="block text-[11px] text-emerald-700">Assignment</span>
-                      <span className="font-semibold">
-                        {submissionConfirmation.assignmentTitle}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-white/70 px-3 py-2">
-                      <span className="block text-[11px] text-emerald-700">Submission Date</span>
-                      <span className="font-semibold">
-                        {formatDateOnly(submissionConfirmation.submittedAt)}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-white/70 px-3 py-2">
-                      <span className="block text-[11px] text-emerald-700">Submission Time</span>
-                      <span className="font-semibold">
-                        {formatTimeOnly(submissionConfirmation.submittedAt)}
-                      </span>
-                    </div>
-                    <div className="rounded-lg bg-white/70 px-3 py-2">
-                      <span className="block text-[11px] text-emerald-700">Attempt Number</span>
-                      <span className="font-semibold">
-                        Attempt #{submissionConfirmation.attemptNumber}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : success ? (
-          <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
-            {success}
-          </div>
-        ) : null}
+            1. Assignments ({assignments.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileStep(2)}
+            disabled={!selectedAssignment}
+            className={`rounded-lg px-2 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              mobileStep === 2
+                ? "bg-blue-700 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            2. Details
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileStep(3)}
+            disabled={!selectedAssignment}
+            className={`rounded-lg px-2 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              mobileStep === 3
+                ? "bg-blue-700 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            3. Submit / History
+          </button>
+        </nav>
 
-        {/* SUMMARY */}
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">
-              Available assignments
-            </p>
-            <p className="mt-2 text-3xl font-bold">
-              {assignments.length}
-            </p>
-          </div>
-
-          <div className="rounded-xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">
-              Submitted assignments
-            </p>
-            <p className="mt-2 text-3xl font-bold">
-              {assignments.filter((item) =>
-                ["SUBMITTED", "EVALUATED", "RETURNED"].includes(
-                  (item.student_status || "").toUpperCase()
-                )
-              ).length}
-            </p>
-          </div>
-
-          <div className="rounded-xl border bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">
-              Evaluated assignments
-            </p>
-            <p className="mt-2 text-3xl font-bold">
-              {assignments.filter(
-                (item) => (item.student_status || "").toUpperCase() === "EVALUATED"
-              ).length}
-            </p>
-          </div>
-        </div>
-
-        {/* ASSIGNMENTS */}
-        <section className="mb-6 rounded-xl border bg-white p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold">
-                Available Assignments
-              </h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Assignments published for your enrolled batches.
-              </p>
-            </div>
-
+        {/* TABLET PANEL SWITCHER (md to lg) */}
+        <div className="hidden shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 md:flex lg:hidden">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
             <button
-              onClick={() => void loadAssignments()}
-              disabled={loading}
-              className="rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+              type="button"
+              onClick={() => setTabletLeftTab("assignments")}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                tabletLeftTab === "assignments"
+                  ? "bg-white text-blue-700 shadow-sm"
+                  : "text-slate-600"
+              }`}
             >
-              {loading ? "Refreshing..." : "Refresh"}
+              Available Assignments ({assignments.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTabletLeftTab("details")}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                tabletLeftTab === "details"
+                  ? "bg-white text-blue-700 shadow-sm"
+                  : "text-slate-600"
+              }`}
+            >
+              Assignment Details &amp; Materials
             </button>
           </div>
-
-          {loading ? (
-            <p className="py-8 text-center text-sm text-gray-500">
-              Loading assignments...
-            </p>
-          ) : assignments.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center">
-              <h3 className="font-semibold">
-                No assignments available
-              </h3>
-              <p className="mt-2 text-sm text-gray-500">
-                Published assignments from your faculty will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {assignments.map((assignment) => {
-                const effectiveStatus =
-                  assignment.student_status || assignment.status || "PUBLISHED";
-                const cardBadge = getAssignmentCardStatusBadge(effectiveStatus);
-                const isEvaluated =
-                  effectiveStatus.toUpperCase() === "EVALUATED";
-
-                return (
-                <button
-                  key={assignment.id}
-                  onClick={() => {
-                    setSelectedAssignment(assignment);
-                    setError("");
-                    setSuccess("");
-                  }}
-                  className={`w-full rounded-lg border p-4 text-left transition ${
-                    selectedAssignment?.id === assignment.id
-                      ? "border-blue-500 bg-blue-50"
-                      : "border-gray-200 hover:bg-gray-50"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-slate-900">
-                        {assignment.title}
-                      </h3>
-
-                      <p className="mt-1 text-xs text-gray-500">
-                        Due: {formatDate(assignment.due_at)}
-                        {assignment.attachments && assignment.attachments.length > 0
-                          ? ` · ${assignment.attachments.length} ${
-                              assignment.attachments.length === 1
-                                ? "material"
-                                : "materials"
-                            }`
-                          : ""}
-                      </p>
-
-                      {assignment.submitted_at && (
-                        <p className="mt-1 text-xs font-medium text-emerald-700">
-                          Submitted: {formatDate(assignment.submitted_at)}
-                          {isEvaluated &&
-                          assignment.latest_marks_obtained !== null &&
-                          assignment.latest_marks_obtained !== undefined
-                            ? ` · Marks: ${assignment.latest_marks_obtained} / ${assignment.max_marks}`
-                            : ""}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
-                      <p className="font-semibold text-slate-900">
-                        {assignment.max_marks} marks
-                      </p>
-
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cardBadge.style}`}
-                      >
-                        {cardBadge.label}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-                );
-              })}
-            </div>
+          {selectedAssignment && (
+            <span className="truncate text-xs font-semibold text-slate-600">
+              Selected: {selectedAssignment.title}
+            </span>
           )}
-        </section>
+        </div>
 
-        {/* SELECTED ASSIGNMENT */}
-        {selectedAssignment && (
-          <section className="mb-6 rounded-xl border bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-bold">
-              {selectedAssignment.title}
-            </h2>
+        {/* 3-COLUMN COLOURED WORKSPACE */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] lg:grid-cols-[minmax(0,28fr)_minmax(0,34fr)_minmax(0,38fr)]">
+          {/* LEFT PANEL (LIGHT SKY BLUE): AVAILABLE ASSIGNMENTS */}
+          <section
+            aria-label="Available Assignments"
+            className={`min-h-0 flex-col overflow-hidden rounded-2xl border border-t-4 border-sky-200/90 border-t-sky-500 bg-sky-50/40 shadow-sm ${
+              mobileStep === 1 ? "flex" : "hidden"
+            } ${
+              tabletLeftTab === "assignments" ? "md:flex" : "md:hidden"
+            } lg:flex`}
+          >
+            <div className="shrink-0 border-b border-sky-100 bg-sky-50/85 px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Available Assignments
+                    </h2>
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                      {assignments.length}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    Assignments published for your enrolled batches
+                  </p>
+                </div>
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-lg bg-gray-50 p-3">
-                <p className="text-xs text-gray-500">
-                  Due date
-                </p>
-                <p className="mt-1 text-sm font-semibold">
-                  {formatDate(selectedAssignment.due_at)}
-                </p>
+                <button
+                  type="button"
+                  onClick={handleRefreshAssignments}
+                  disabled={loading}
+                  className="shrink-0 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-sky-50 disabled:opacity-50"
+                >
+                  {loading ? "Refreshing..." : "Refresh"}
+                </button>
               </div>
 
-              <div className="rounded-lg bg-gray-50 p-3">
-                <p className="text-xs text-gray-500">
-                  Maximum marks
-                </p>
-                <p className="mt-1 text-sm font-semibold">
-                  {selectedAssignment.max_marks}
-                </p>
-              </div>
+              {assignments.length > 0 && (
+                <div className="mt-2.5 space-y-2">
+                  <input
+                    type="search"
+                    value={assignmentSearch}
+                    onChange={(event) =>
+                      setAssignmentSearch(event.target.value)
+                    }
+                    placeholder="Search assignments..."
+                    aria-label="Search assignments"
+                    className="w-full rounded-xl border border-sky-200/80 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { key: "ALL", label: `All (${assignments.length})` },
+                        {
+                          key: "PENDING",
+                          label: `Pending (${pendingAssignmentsCount})`,
+                        },
+                        {
+                          key: "SUBMITTED",
+                          label: `Submitted (${submittedCount})`,
+                        },
+                        {
+                          key: "EVALUATED",
+                          label: `Evaluated (${evaluatedCount})`,
+                        },
+                      ] as const
+                    ).map((pill) => {
+                      const active = assignmentFilter === pill.key;
+                      return (
+                        <button
+                          key={pill.key}
+                          type="button"
+                          onClick={() => setAssignmentFilter(pill.key)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                            active
+                              ? "bg-blue-700 text-white shadow-sm"
+                              : "border border-sky-200/80 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                          }`}
+                        >
+                          {pill.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="mt-5">
-              <h3 className="font-semibold">Description</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-gray-600">
-                {selectedAssignment.description || "No description provided."}
-              </p>
-            </div>
-
-            <div className="mt-5">
-              <h3 className="font-semibold">Instructions</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-gray-600">
-                {selectedAssignment.instructions || "No additional instructions."}
-              </p>
-            </div>
-
-            {/* ASSIGNMENT MATERIALS */}
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-semibold text-slate-900">Assignment Materials</h3>
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                  {selectedAssignment.attachments?.length ?? 0}{" "}
-                  {(selectedAssignment.attachments?.length ?? 0) === 1 ? "file" : "files"}
-                </span>
-              </div>
-
-              {!selectedAssignment.attachments?.length ? (
-                <p className="mt-2 text-sm text-gray-500">
-                  No assignment materials attached by faculty.
-                </p>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              {loading ? (
+                <div className="space-y-2.5">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-24 animate-pulse rounded-xl border border-sky-100 bg-white"
+                    />
+                  ))}
+                </div>
+              ) : filteredAssignments.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-sky-200 bg-white/80 p-6 text-center">
+                  <h3 className="text-sm font-semibold text-slate-800">
+                    {assignments.length === 0
+                      ? "No assignments available"
+                      : "No matching assignments"}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {assignments.length === 0
+                      ? "Published assignments from your faculty will appear here."
+                      : "Try selecting All or clearing the search."}
+                  </p>
+                </div>
               ) : (
-                <div className="mt-3 space-y-2.5">
-                  {selectedAssignment.attachments.map((attachment) => {
-                    const meta = getAttachmentMeta(attachment.original_filename);
-                    const downloadHref = `/api/work-submissions/assignments/${encodeURIComponent(
-                      selectedAssignment.id
-                    )}/attachments/${encodeURIComponent(attachment.id)}/download`;
+                <div className="space-y-2.5">
+                  {filteredAssignments.map((assignment) => {
+                    const effectiveStatus =
+                      assignment.student_status ||
+                      assignment.status ||
+                      "PUBLISHED";
+                    const cardBadge =
+                      getAssignmentCardStatusBadge(effectiveStatus);
+                    const isEvaluated =
+                      effectiveStatus.toUpperCase() === "EVALUATED";
+                    const isSelected = selectedAssignment?.id === assignment.id;
 
                     return (
-                      <div
-                        key={attachment.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                      <button
+                        key={assignment.id}
+                        type="button"
+                        onClick={() => handleSelectAssignment(assignment)}
+                        className={`w-full rounded-xl border p-3.5 text-left transition ${
+                          isSelected
+                            ? "border-blue-500 bg-white ring-2 ring-blue-200 shadow-sm"
+                            : "border-slate-200/90 bg-white hover:border-blue-300"
+                        }`}
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <span
-                            className={`flex h-9 w-12 shrink-0 items-center justify-center rounded-lg border text-[11px] font-bold ${meta.badge}`}
-                          >
-                            {meta.label}
-                          </span>
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-800">
-                              {attachment.original_filename}
+                            <h3 className="line-clamp-2 text-sm font-bold text-slate-900">
+                              {assignment.title}
+                            </h3>
+
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Due: {formatDate(assignment.due_at)}
+                              {assignment.attachments &&
+                              assignment.attachments.length > 0
+                                ? ` · ${assignment.attachments.length} ${
+                                    assignment.attachments.length === 1
+                                      ? "material"
+                                      : "materials"
+                                  }`
+                                : ""}
                             </p>
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              {meta.label} ({meta.ext}) ·{" "}
-                              {formatAttachmentSize(attachment.file_size)}
+
+                            {assignment.submitted_at && (
+                              <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                                Submitted: {formatDate(assignment.submitted_at)}
+                                {isEvaluated &&
+                                assignment.latest_marks_obtained !== null &&
+                                assignment.latest_marks_obtained !== undefined
+                                  ? ` · Marks: ${assignment.latest_marks_obtained} / ${assignment.max_marks}`
+                                  : ""}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
+                            <p className="text-xs font-bold text-slate-900">
+                              {assignment.max_marks} marks
                             </p>
+
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${cardBadge.style}`}
+                            >
+                              {cardBadge.label}
+                            </span>
                           </div>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {meta.isPdf && (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewAttachment(attachment)}
-                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              Preview PDF
-                            </button>
-                          )}
-                          <a
-                            href={downloadHref}
-                            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
-                          >
-                            Download
-                          </a>
-                        </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               )}
             </div>
-
-            <div className="mt-4 flex flex-wrap gap-3 text-xs">
-              <span className="rounded-full bg-blue-50 px-3 py-2 text-blue-700">
-                Late submissions:{" "}
-                {selectedAssignment.allow_late_submissions ? "Allowed" : "Not allowed"}
-              </span>
-
-              <span className="rounded-full bg-purple-50 px-3 py-2 text-purple-700">
-                Resubmissions:{" "}
-                {selectedAssignment.allow_resubmissions ? "Allowed" : "Not allowed"}
-              </span>
-            </div>
           </section>
-        )}
 
-        {/* SUBMISSION FORM */}
-        {selectedAssignment && (
-          <section className="mb-6 rounded-xl border bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-bold">
-              Submit Your Work
-            </h2>
-
-            {canSubmit || pendingUploadForSelectedAssignment ? (
-              <form onSubmit={submitWork} className="mt-4">
-                {pendingUploadForSelectedAssignment && (
-                  <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                    Your written submission has been created. Upload the remaining PDF files and submit again to finish this attempt. This will not create a duplicate attempt.
-                  </div>
-                )}
-
-                <label className="mb-2 block text-sm font-medium">
-                  Your answer / practical work
-                </label>
-
-                <textarea
-                  value={submissionText}
-                  onChange={(event) =>
-                    setSubmissionText(event.target.value)
-                  }
-                  rows={7}
-                  maxLength={20000}
-                  placeholder="Write your answer or explain your practical work here..."
-                  className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  required={selectedFiles.length === 0}
-                  disabled={submitting || pendingUploadForSelectedAssignment}
-                />
-
-                <p className="mt-1 text-right text-xs text-gray-400">
-                  {submissionText.length}/20000 characters
-                </p>
-
-                <div className="mt-5">
-                  <label className="mb-2 block text-sm font-medium">
-                    Attach PDF files
-                  </label>
-                  <input
-                    type="file"
-                    accept=".pdf,application/pdf"
-                    multiple
-                    onChange={handleFileSelection}
-                    disabled={submitting || pendingUploadForSelectedAssignment}
-                    className="block w-full rounded-lg border border-gray-300 bg-white p-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-blue-700"
-                  />
-                  <p className="mt-2 text-xs text-gray-500">
-                    PDF only · Maximum 5 files · Maximum 10 MB per file.
+          {/* MIDDLE PANEL (LIGHT LAVENDER / VIOLET): ASSIGNMENT DETAILS & MATERIALS */}
+          <section
+            aria-label="Selected assignment details"
+            className={`min-h-0 flex-col overflow-hidden rounded-2xl border border-t-4 border-violet-200/90 border-t-violet-500 bg-violet-50/35 shadow-sm ${
+              mobileStep === 2 ? "flex" : "hidden"
+            } ${
+              tabletLeftTab === "details" ? "md:flex" : "md:hidden"
+            } lg:flex`}
+          >
+            <div className="shrink-0 border-b border-violet-100 bg-violet-50/85 px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-bold text-slate-900">
+                    {selectedAssignment
+                      ? selectedAssignment.title
+                      : "Assignment Details"}
+                  </h2>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {selectedAssignment
+                      ? `Instructions & materials · Max ${selectedAssignment.max_marks} marks`
+                      : "Select an assignment to inspect details"}
                   </p>
-
-                  {selectedFiles.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      {selectedFiles.map((file, index) => (
-                        <div
-                          key={`${file.name}-${file.lastModified}-${index}`}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">
-                              {file.name}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {(file.size / (1024 * 1024)).toFixed(2)} MB
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeSelectedFile(index)}
-                            disabled={submitting || pendingUploadForSelectedAssignment}
-                            className="shrink-0 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
-                {submitting && (
-                  <div
-                    role="status"
-                    className="mt-4 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800"
+                {selectedAssignment && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileStep(3)}
+                    className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white md:hidden"
                   >
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700" />
-                    Submitting your assignment...
-                  </div>
+                    Submit →
+                  </button>
                 )}
-
-                <button
-                  type="submit"
-                  disabled={
-                    submitting ||
-                    (!pendingUploadForSelectedAssignment &&
-                      !submissionText.trim() &&
-                      selectedFiles.length === 0)
-                  }
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {submitting
-                    ? "Submitting your assignment..."
-                    : pendingUploadForSelectedAssignment
-                      ? "Retry PDF Upload"
-                      : "Submit Work"}
-                </button>
-              </form>
-            ) : (
-              <div className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
-                {selectedAssignment.status !== "PUBLISHED"
-                  ? "This assignment is not currently accepting submissions."
-                  : latestSubmission
-                    ? "Further submissions are not currently allowed for this assignment."
-                    : "You cannot submit this assignment right now."}
               </div>
-            )}
-          </section>
-        )}
-
-        {/* SUBMISSION HISTORY */}
-        {selectedAssignment && (
-          <section className="rounded-xl border bg-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold">
-                  My Submission History
-                </h2>
-                <p className="mt-1 text-xs text-gray-500">
-                  Previous attempts, marks and faculty feedback.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setShowHistory(!showHistory)}
-                className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
-              >
-                {showHistory ? "Hide History" : "View History"}
-              </button>
             </div>
 
-            {showHistory && (
-              <div className="mt-5 space-y-4">
-                {submitting && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-slate-900">
-                          Current Submission Attempt
-                        </h3>
-                        <p className="mt-1 text-xs text-slate-600">
-                          Submission is being processed by the server...
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${getSubmissionStatusBadge("PENDING").style}`}
-                      >
-                        PENDING
-                      </span>
-                    </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {!selectedAssignment ? (
+                <div className="flex h-full min-h-[220px] items-center justify-center rounded-xl border border-dashed border-violet-200 bg-white/75 p-6 text-center">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-700">
+                      No assignment selected
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Choose an assignment in the left panel to view its due
+                      date, instructions, and faculty materials.
+                    </p>
                   </div>
-                )}
-
-                {failedAttempt &&
-                  failedAttempt.assignmentId === selectedAssignment.id &&
-                  !submitting && (
-                    <div className="rounded-lg border border-red-200 bg-red-50/70 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h3 className="font-semibold text-red-900">
-                            Unsaved Submission Attempt
-                          </h3>
-                          <p className="mt-1 text-xs text-red-700">
-                            Attempted on {formatDateOnly(failedAttempt.attemptedAt)} at{" "}
-                            {formatTimeOnly(failedAttempt.attemptedAt)}
-                          </p>
-                        </div>
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${getSubmissionStatusBadge("FAILED").style}`}
-                        >
-                          FAILED
-                        </span>
-                      </div>
-                      <p className="mt-2 text-xs text-red-800">
-                        {failedAttempt.message}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-3">
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Due date
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">
+                        {formatDate(selectedAssignment.due_at)}
                       </p>
                     </div>
-                  )}
 
-                {submissions.length === 0 && !submitting && !failedAttempt ? (
-                  <p className="py-5 text-center text-sm text-gray-500">
-                    You have not submitted this assignment yet.
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-3">
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Maximum marks
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">
+                        {selectedAssignment.max_marks}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                      Description
+                    </h3>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                      {selectedAssignment.description ||
+                        "No description provided."}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                      Instructions
+                    </h3>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                      {selectedAssignment.instructions ||
+                        "No additional instructions."}
+                    </p>
+                  </div>
+
+                  {/* ASSIGNMENT MATERIALS */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                        Assignment Materials
+                      </h3>
+                      <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
+                        {selectedAssignment.attachments?.length ?? 0}{" "}
+                        {(selectedAssignment.attachments?.length ?? 0) === 1
+                          ? "file"
+                          : "files"}
+                      </span>
+                    </div>
+
+                    {!selectedAssignment.attachments?.length ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        No assignment materials attached by faculty.
+                      </p>
+                    ) : (
+                      <div className="mt-3 space-y-2.5">
+                        {selectedAssignment.attachments.map((attachment) => {
+                          const meta = getAttachmentMeta(
+                            attachment.original_filename
+                          );
+                          const downloadHref = `/api/work-submissions/assignments/${encodeURIComponent(
+                            selectedAssignment.id
+                          )}/attachments/${encodeURIComponent(
+                            attachment.id
+                          )}/download`;
+
+                          return (
+                            <div
+                              key={attachment.id}
+                              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-2.5"
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                <span
+                                  className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg border text-[10px] font-bold ${meta.badge}`}
+                                >
+                                  {meta.label}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold text-slate-800 sm:text-sm">
+                                    {attachment.original_filename}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {meta.label} ({meta.ext}) ·{" "}
+                                    {formatAttachmentSize(attachment.file_size)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {meta.isPdf && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewAttachment(attachment)
+                                    }
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Preview PDF
+                                  </button>
+                                )}
+                                <a
+                                  href={downloadHref}
+                                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                                >
+                                  Download
+                                </a>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="rounded-full border border-blue-200 bg-white px-3 py-1.5 font-medium text-blue-700">
+                      Late submissions:{" "}
+                      {selectedAssignment.allow_late_submissions
+                        ? "Allowed"
+                        : "Not allowed"}
+                    </span>
+
+                    <span className="rounded-full border border-purple-200 bg-white px-3 py-1.5 font-medium text-purple-700">
+                      Resubmissions:{" "}
+                      {selectedAssignment.allow_resubmissions
+                        ? "Allowed"
+                        : "Not allowed"}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* RIGHT PANEL (LIGHT MINT / EMERALD): SUBMIT YOUR WORK & HISTORY */}
+          <section
+            aria-label="Submit work and view history"
+            className={`min-h-0 flex-col overflow-hidden rounded-2xl border border-t-4 border-emerald-200/90 border-t-emerald-500 bg-emerald-50/30 shadow-sm ${
+              mobileStep === 3 ? "flex" : "hidden"
+            } md:flex`}
+          >
+            <div className="shrink-0 border-b border-emerald-100 bg-emerald-50/85 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Submit Your Work
+                    </h2>
+                    {submissions.length > 0 && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                        {submissions.length}{" "}
+                        {submissions.length === 1 ? "attempt" : "attempts"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {selectedAssignment
+                      ? `Upload answers or PDFs & check evaluation history`
+                      : "Select an assignment to submit work"}
                   </p>
-                ) : (
-                  [...submissions]
-                    .sort((a, b) => b.attempt_number - a.attempt_number)
-                    .map((submission) => {
-                      const badge = getSubmissionStatusBadge(submission.status);
-                      const assignmentTitle =
-                        submission.assignment?.title || selectedAssignment.title;
-                      const assignmentDescription =
-                        submission.assignment?.description ??
-                        (submission.assignment_id === selectedAssignment.id
-                          ? selectedAssignment.description
-                          : null);
-                      return (
-                      <div
-                        key={submission.id}
-                        className="rounded-lg border border-slate-200 p-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <h3 className="text-base font-bold text-slate-900">
-                              Assignment: {assignmentTitle}
-                            </h3>
-                            {assignmentDescription && (
-                              <p className="mt-1 text-xs text-slate-600">
-                                {assignmentDescription}
-                              </p>
-                            )}
-                            <p className="mt-1.5 text-xs font-semibold text-slate-700">
-                              Attempt #{submission.attempt_number}
-                            </p>
+                </div>
 
-                            <p className="mt-1 text-xs text-gray-500">
-                              Date: {formatDateOnly(submission.submitted_at)} | Time:{" "}
-                              {formatTimeOnly(submission.submitted_at)}
-                            </p>
+                {selectedAssignment && (
+                  <button
+                    type="button"
+                    onClick={() => setShowHistory((prev) => !prev)}
+                    className="shrink-0 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50"
+                  >
+                    {showHistory
+                      ? "Hide History"
+                      : `View History (${submissions.length})`}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+              {!selectedAssignment ? (
+                <div className="flex h-full min-h-[220px] items-center justify-center rounded-xl border border-dashed border-emerald-200 bg-white/75 p-6 text-center">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-700">
+                      No assignment selected
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Pick an assignment on the left to submit your answer and
+                      view faculty evaluation feedback.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* SUBMISSION FORM CARD */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+                    {canSubmit || pendingUploadForSelectedAssignment ? (
+                      <form onSubmit={submitWork}>
+                        {pendingUploadForSelectedAssignment && (
+                          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:text-sm">
+                            Your written submission has been created. Upload the
+                            remaining PDF files and submit again to finish this
+                            attempt. This will not create a duplicate attempt.
                           </div>
-
-                          <span
-                            className={`h-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${badge.style}`}
-                          >
-                            {badge.label}
-                          </span>
-                        </div>
-
-                        {submission.is_late && (
-                          <p className="mt-2 text-xs font-semibold text-red-600">
-                            Late submission
-                          </p>
                         )}
 
-                        <div className="mt-3 rounded-lg bg-gray-50 p-3">
-                          <p className="text-xs font-medium text-gray-500">
-                            Submitted answer
+                        <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">
+                          Your answer / practical work
+                        </label>
+
+                        <textarea
+                          value={submissionText}
+                          onChange={(event) =>
+                            setSubmissionText(event.target.value)
+                          }
+                          rows={6}
+                          maxLength={20000}
+                          placeholder="Write your answer or explain your practical work here..."
+                          className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          required={selectedFiles.length === 0}
+                          disabled={
+                            submitting || pendingUploadForSelectedAssignment
+                          }
+                        />
+
+                        <p className="mt-1 text-right text-[11px] text-slate-400">
+                          {submissionText.length}/20000 characters
+                        </p>
+
+                        <div className="mt-3">
+                          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">
+                            Attach PDF files
+                          </label>
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            multiple
+                            onChange={handleFileSelection}
+                            disabled={
+                              submitting || pendingUploadForSelectedAssignment
+                            }
+                            className="block w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs sm:text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700"
+                          />
+                          <p className="mt-1.5 text-[11px] text-slate-500">
+                            PDF only · Maximum 5 files · Maximum 10 MB per file.
                           </p>
 
-                          <p className="mt-2 whitespace-pre-wrap text-sm">
-                            {submission.submission_text || "No text provided."}
-                          </p>
-                        </div>
-
-                        {submission.attachments && submission.attachments.length > 0 && (
-                          <div className="mt-3 rounded-lg border border-gray-200 p-3">
-                            <p className="mb-2 text-xs font-semibold text-gray-600">
-                              Attached PDF files
-                            </p>
-                            <div className="space-y-2">
-                              {submission.attachments.map((attachment) => (
+                          {selectedFiles.length > 0 && (
+                            <div className="mt-2.5 space-y-2">
+                              {selectedFiles.map((file, index) => (
                                 <div
-                                  key={attachment.id}
-                                  className="flex flex-wrap items-center justify-between gap-2"
+                                  key={`${file.name}-${file.lastModified}-${index}`}
+                                  className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
                                 >
-                                  <div className="flex min-w-0 items-center gap-2">
-                                    <span className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-700">
-                                      PDF
-                                    </span>
-                                    <span className="truncate text-sm">
-                                      {attachment.original_filename}
-                                    </span>
-                                    {typeof attachment.file_size === "number" && (
-                                      <span className="shrink-0 text-xs text-gray-400">
-                                        {(attachment.file_size / (1024 * 1024)).toFixed(2)} MB
-                                      </span>
-                                    )}
+                                  <div className="min-w-0">
+                                    <p className="truncate text-xs font-semibold text-slate-800 sm:text-sm">
+                                      {file.name}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">
+                                      {(file.size / (1024 * 1024)).toFixed(2)}{" "}
+                                      MB
+                                    </p>
                                   </div>
-                                  <a
-                                    href={`/api/work-submissions/submissions/${submission.id}/attachments/${attachment.id}/download`}
-                                    className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSelectedFile(index)}
+                                    disabled={
+                                      submitting ||
+                                      pendingUploadForSelectedAssignment
+                                    }
+                                    className="shrink-0 text-xs font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
                                   >
-                                    Download
-                                  </a>
+                                    Remove
+                                  </button>
                                 </div>
                               ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {submitting && (
+                          <div
+                            role="status"
+                            className="mt-3 flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-medium text-blue-800"
+                          >
+                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700" />
+                            Submitting your assignment...
+                          </div>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={
+                            submitting ||
+                            (!pendingUploadForSelectedAssignment &&
+                              !submissionText.trim() &&
+                              selectedFiles.length === 0)
+                          }
+                          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {submitting
+                            ? "Submitting your assignment..."
+                            : pendingUploadForSelectedAssignment
+                              ? "Retry PDF Upload"
+                              : "Submit Work"}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-medium text-amber-800 sm:text-sm">
+                        {selectedAssignment.status !== "PUBLISHED"
+                          ? "This assignment is not currently accepting submissions."
+                          : latestSubmission
+                            ? "Further submissions are not currently allowed for this assignment."
+                            : "You cannot submit this assignment right now."}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* MY SUBMISSION HISTORY CARD */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          My Submission History
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Previous attempts, marks and faculty feedback.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowHistory((prev) => !prev)}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        {showHistory ? "Hide History" : "View History"}
+                      </button>
+                    </div>
+
+                    {showHistory && (
+                      <div className="mt-4 space-y-3">
+                        {submitting && (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h4 className="text-xs font-bold text-slate-900 sm:text-sm">
+                                  Current Submission Attempt
+                                </h4>
+                                <p className="mt-0.5 text-[11px] text-slate-600">
+                                  Submission is being processed by the server...
+                                </p>
+                              </div>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                  getSubmissionStatusBadge("PENDING").style
+                                }`}
+                              >
+                                PENDING
+                              </span>
                             </div>
                           </div>
                         )}
 
-                        {submission.marks_obtained !== null &&
-                          submission.marks_obtained !== undefined && (
-                            <p className="mt-3 text-sm font-semibold text-emerald-700">
-                              Marks: {submission.marks_obtained} /{" "}
-                              {selectedAssignment.max_marks}
-                            </p>
+                        {failedAttempt &&
+                          failedAttempt.assignmentId ===
+                            selectedAssignment.id &&
+                          !submitting && (
+                            <div className="rounded-xl border border-red-200 bg-red-50/70 p-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <h4 className="text-xs font-bold text-red-900 sm:text-sm">
+                                    Unsaved Submission Attempt
+                                  </h4>
+                                  <p className="mt-0.5 text-[11px] text-red-700">
+                                    Attempted on{" "}
+                                    {formatDateOnly(failedAttempt.attemptedAt)}{" "}
+                                    at{" "}
+                                    {formatTimeOnly(failedAttempt.attemptedAt)}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                    getSubmissionStatusBadge("FAILED").style
+                                  }`}
+                                >
+                                  FAILED
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-xs text-red-800">
+                                {failedAttempt.message}
+                              </p>
+                            </div>
                           )}
 
-                        {submission.feedback && (
-                          <div className="mt-3 rounded-lg bg-blue-50 p-3">
-                            <p className="text-xs font-semibold text-blue-800">
-                              Faculty feedback
-                            </p>
-
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-blue-900">
-                              {submission.feedback}
-                            </p>
-                          </div>
-                        )}
-
-                        {submission.evaluated_at && (
-                          <p className="mt-2 text-xs text-gray-500">
-                            Evaluated: {formatDate(submission.evaluated_at)}
+                        {submissions.length === 0 &&
+                        !submitting &&
+                        !failedAttempt ? (
+                          <p className="py-4 text-center text-xs text-slate-500">
+                            You have not submitted this assignment yet.
                           </p>
+                        ) : (
+                          [...submissions]
+                            .sort((a, b) => b.attempt_number - a.attempt_number)
+                            .map((submission) => {
+                              const badge = getSubmissionStatusBadge(
+                                submission.status
+                              );
+                              const assignmentTitle =
+                                submission.assignment?.title ||
+                                selectedAssignment.title;
+                              const assignmentDescription =
+                                submission.assignment?.description ??
+                                (submission.assignment_id ===
+                                selectedAssignment.id
+                                  ? selectedAssignment.description
+                                  : null);
+                              return (
+                                <div
+                                  key={submission.id}
+                                  className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5"
+                                >
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <h4 className="text-sm font-bold text-slate-900">
+                                        Assignment: {assignmentTitle}
+                                      </h4>
+                                      {assignmentDescription && (
+                                        <p className="mt-1 text-xs text-slate-600">
+                                          {assignmentDescription}
+                                        </p>
+                                      )}
+                                      <p className="mt-1 text-xs font-semibold text-slate-700">
+                                        Attempt #{submission.attempt_number}
+                                      </p>
+
+                                      <p className="mt-0.5 text-[11px] text-slate-500">
+                                        Date:{" "}
+                                        {formatDateOnly(
+                                          submission.submitted_at
+                                        )}{" "}
+                                        | Time:{" "}
+                                        {formatTimeOnly(
+                                          submission.submitted_at
+                                        )}
+                                      </p>
+                                    </div>
+
+                                    <span
+                                      className={`h-fit shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${badge.style}`}
+                                    >
+                                      {badge.label}
+                                    </span>
+                                  </div>
+
+                                  {submission.is_late && (
+                                    <p className="mt-1.5 text-xs font-semibold text-red-600">
+                                      Late submission
+                                    </p>
+                                  )}
+
+                                  <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-white p-2.5">
+                                    <p className="text-[11px] font-semibold text-slate-500">
+                                      Submitted answer
+                                    </p>
+                                    <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700 sm:text-sm">
+                                      {submission.submission_text ||
+                                        "No text provided."}
+                                    </p>
+                                  </div>
+
+                                  {submission.attachments &&
+                                    submission.attachments.length > 0 && (
+                                      <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                                        <p className="mb-1.5 text-[11px] font-semibold text-slate-600">
+                                          Attached PDF files
+                                        </p>
+                                        <div className="space-y-1.5">
+                                          {submission.attachments.map(
+                                            (attachment) => (
+                                              <div
+                                                key={attachment.id}
+                                                className="flex flex-wrap items-center justify-between gap-2"
+                                              >
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                  <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                                                    PDF
+                                                  </span>
+                                                  <span className="truncate text-xs font-medium text-slate-800">
+                                                    {
+                                                      attachment.original_filename
+                                                    }
+                                                  </span>
+                                                  {typeof attachment.file_size ===
+                                                    "number" && (
+                                                    <span className="shrink-0 text-[11px] text-slate-400">
+                                                      {(
+                                                        attachment.file_size /
+                                                        (1024 * 1024)
+                                                      ).toFixed(2)}{" "}
+                                                      MB
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <a
+                                                  href={`/api/work-submissions/submissions/${submission.id}/attachments/${attachment.id}/download`}
+                                                  className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                                                >
+                                                  Download
+                                                </a>
+                                              </div>
+                                            )
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                  {submission.marks_obtained !== null &&
+                                    submission.marks_obtained !== undefined && (
+                                      <p className="mt-2.5 text-xs font-bold text-emerald-700 sm:text-sm">
+                                        Marks: {submission.marks_obtained} /{" "}
+                                        {selectedAssignment.max_marks}
+                                      </p>
+                                    )}
+
+                                  {submission.feedback && (
+                                    <div className="mt-2.5 rounded-lg bg-blue-50 p-2.5">
+                                      <p className="text-[11px] font-semibold text-blue-800">
+                                        Faculty feedback
+                                      </p>
+                                      <p className="mt-1 whitespace-pre-wrap text-xs text-blue-900 sm:text-sm">
+                                        {submission.feedback}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  {submission.evaluated_at && (
+                                    <p className="mt-2 text-[11px] text-slate-500">
+                                      Evaluated:{" "}
+                                      {formatDate(submission.evaluated_at)}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })
                         )}
                       </div>
-                      );
-                    })
-                )}
-              </div>
-            )}
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </section>
-        )}
-
-        <p className="mt-6 text-center text-xs text-gray-400">
-          Knowletive Student Development & Management System
-        </p>
+        </div>
       </div>
 
       {/* PDF PREVIEW MODAL */}
@@ -1334,7 +1790,9 @@ export default function StudentDailyWorkPage() {
                 <a
                   href={`/api/work-submissions/assignments/${encodeURIComponent(
                     selectedAssignment.id
-                  )}/attachments/${encodeURIComponent(previewAttachment.id)}/download`}
+                  )}/attachments/${encodeURIComponent(
+                    previewAttachment.id
+                  )}/download`}
                   className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                 >
                   Download
@@ -1352,7 +1810,9 @@ export default function StudentDailyWorkPage() {
               <iframe
                 src={`/api/work-submissions/assignments/${encodeURIComponent(
                   selectedAssignment.id
-                )}/attachments/${encodeURIComponent(previewAttachment.id)}/preview`}
+                )}/attachments/${encodeURIComponent(
+                  previewAttachment.id
+                )}/preview`}
                 title={previewAttachment.original_filename}
                 className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white"
               />

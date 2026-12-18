@@ -219,15 +219,23 @@ export default function SuperAdminCommunicationPage() {
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              void loadConversations();
-              if (selectedId) void loadConversation(selectedId);
-            }}
-            className="relative rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
-          >
-            ↻ Refresh
-          </button>
+          <div className="relative flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/super-admin/communication/email-notifications"
+              className="rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+            >
+              Email History
+            </Link>
+            <button
+              onClick={() => {
+                void loadConversations();
+                if (selectedId) void loadConversation(selectedId);
+              }}
+              className="rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+            >
+              ↻ Refresh
+            </button>
+          </div>
         </header>
 
         {/* STATS (overlap the hero) */}

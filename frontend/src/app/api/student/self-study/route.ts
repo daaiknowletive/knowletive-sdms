@@ -70,7 +70,8 @@ export async function GET() {
     const javaUrl =
       validatePortalUrl(backendPayload?.java_mastery?.url) ??
       validatePortalUrl(process.env.JAVA_MASTERY_URL) ??
-      validatePortalUrl(process.env.NEXT_PUBLIC_JAVA_MASTERY_URL);
+      validatePortalUrl(process.env.NEXT_PUBLIC_JAVA_MASTERY_URL) ??
+      "https://javamastery.knowletive.in/";
 
     const dataAnalysisUrl =
       validatePortalUrl(backendPayload?.data_analysis_mastery?.url) ??

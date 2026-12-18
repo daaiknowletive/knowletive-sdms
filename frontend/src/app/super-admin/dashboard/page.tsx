@@ -744,6 +744,11 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/communication",
     },
     {
+      label: "Email Notifications",
+      icon: "send",
+      href: "/super-admin/communication/email-notifications",
+    },
+    {
       label: "Study Materials Monitoring",
       icon: "academic",
       href: "/super-admin/study-materials",
@@ -769,7 +774,11 @@ export default async function SuperAdminDashboard({
   const systemNavigation: NavigationItem[] = [
     { label: "Audit Logs", icon: "audit", soon: true },
     { label: "Backup Management", icon: "backup", soon: true },
-    { label: "System Settings", icon: "settings", soon: true },
+    {
+      label: "Email Settings",
+      icon: "settings",
+      href: "/super-admin/settings/email",
+    },
   ];
 
   const managementModules: {
@@ -858,6 +867,22 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/announcements",
       icon: "send",
       tone: "rose",
+    },
+    {
+      title: "Email Notifications History",
+      description:
+        "Monitor automated Brevo absence alerts, notice deliveries, low-attendance warnings, and retry logs",
+      href: "/super-admin/communication/email-notifications",
+      icon: "communication",
+      tone: "violet",
+    },
+    {
+      title: "Email Configuration (Brevo)",
+      description:
+        "Configure encrypted Brevo API credentials, sender identity, thresholds, and test emails",
+      href: "/super-admin/settings/email",
+      icon: "settings",
+      tone: "blue",
     },
     {
       title: "Study Materials Monitoring",

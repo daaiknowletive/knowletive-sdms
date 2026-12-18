@@ -1,5 +1,6 @@
 
 from datetime import datetime, timezone
+import logging
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -8,8 +9,13 @@ from sqlalchemy.orm import Session
 from app.core.roles import RoleCode
 from app.models.identity import User
 from app.models.notification import Announcement, Notification
+from app.models.organization import Batch, Course
 from app.models.people import Student
 from app.repositories.notification_repository import NotificationRepository
+from app.services.email_notification_service import EmailNotificationService
+
+
+logger = logging.getLogger(__name__)
 
 
 class NotificationService:
@@ -31,26 +37,74 @@ class NotificationService:
         }:
             raise HTTPException(403, "You cannot manage announcements.")
 
-    def _validate_audience(self, audience: str, batch_id):
-        if audience not in {"ALL", "FACULTY", "STUDENTS", "BATCH"}:
+    def _validate_audience(
+        self,
+        audience: str,
+        batch_id=None,
+        course_id=None,
+        student_ids: list[UUID] | None = None,
+    ):
+        allowed = {"ALL", "FACULTY", "STUDENTS", "BATCH", "COURSE", "SELECTED_STUDENTS"}
+        if audience not in allowed:
             raise HTTPException(422, "Invalid announcement audience.")
 
-        if audience == "BATCH" and batch_id is None:
-            raise HTTPException(422, "Select a batch for this announcement.")
+        if audience == "BATCH":
+            if batch_id is None:
+                raise HTTPException(422, "Select a batch for this announcement.")
+            if course_id is not None or student_ids:
+                raise HTTPException(422, "Only a batch can be selected for BATCH audience.")
+            if self.db.query(Batch.id).filter(Batch.id == batch_id).first() is None:
+                raise HTTPException(404, "Target batch not found.")
+            return
 
-        if audience != "BATCH" and batch_id is not None:
+        if audience == "COURSE":
+            if course_id is None:
+                raise HTTPException(422, "Select a course for this announcement.")
+            if batch_id is not None or student_ids:
+                raise HTTPException(422, "Only a course can be selected for COURSE audience.")
+            if self.db.query(Course.id).filter(Course.id == course_id).first() is None:
+                raise HTTPException(404, "Target course not found.")
+            return
+
+        if audience == "SELECTED_STUDENTS":
+            if not student_ids:
+                raise HTTPException(422, "Select at least one student for this announcement.")
+            if batch_id is not None or course_id is not None:
+                raise HTTPException(422, "Only students can be selected for SELECTED_STUDENTS audience.")
+            return
+
+        if batch_id is not None or course_id is not None or student_ids:
             raise HTTPException(
                 422,
-                "A batch can only be selected for BATCH audience.",
+                "Targeted filters can only be set for BATCH, COURSE, or SELECTED_STUDENTS audiences.",
             )
+
+    def _resolve_target_students(self, student_ids: list[UUID]) -> list[Student]:
+        unique_ids = list(dict.fromkeys(student_ids))
+        if not unique_ids:
+            return []
+        students = (
+            self.db.query(Student)
+            .filter(
+                Student.id.in_(unique_ids),
+                Student.status == "ACTIVE",
+            )
+            .all()
+        )
+        if len(students) != len(unique_ids):
+            raise HTTPException(422, "One or more selected students are invalid or inactive.")
+        return students
 
     def create_announcement(self, payload, current_user: User):
         self._ensure_manager(current_user)
 
-        data = payload.model_dump(exclude={"status"})
+        data = payload.model_dump(exclude={"status", "target_student_ids"})
+        student_ids = list(payload.target_student_ids or [])
         self._validate_audience(
             data["audience"],
             data.get("target_batch_id"),
+            data.get("target_course_id"),
+            student_ids,
         )
 
         try:
@@ -59,6 +113,8 @@ class NotificationService:
                 status="DRAFT",
                 created_by=current_user.id,
             )
+            if data["audience"] == "SELECTED_STUDENTS":
+                announcement.target_students = self._resolve_target_students(student_ids)
 
             self.repository.create_announcement(announcement)
             self.db.commit()
@@ -90,18 +146,36 @@ class NotificationService:
             )
 
         changes = payload.model_dump(exclude_unset=True)
+        student_ids_provided = "target_student_ids" in changes
+        raw_student_ids = changes.pop("target_student_ids", None)
 
         audience = changes.get("audience", announcement.audience)
         batch_id = changes.get(
             "target_batch_id",
             announcement.target_batch_id,
         )
+        course_id = changes.get(
+            "target_course_id",
+            announcement.target_course_id,
+        )
+        student_ids = (
+            raw_student_ids
+            if student_ids_provided
+            else announcement.target_student_ids
+        )
 
-        self._validate_audience(audience, batch_id)
+        self._validate_audience(audience, batch_id, course_id, student_ids)
 
         try:
             for field, value in changes.items():
                 setattr(announcement, field, value)
+
+            if audience != "SELECTED_STUDENTS":
+                announcement.target_students = []
+            elif student_ids_provided:
+                announcement.target_students = self._resolve_target_students(
+                    raw_student_ids or []
+                )
 
             announcement.updated_at = datetime.now(timezone.utc)
 
@@ -134,7 +208,9 @@ class NotificationService:
 
         recipients = self.repository.get_active_recipients(
             announcement.audience,
-            announcement.target_batch_id,
+            batch_id=announcement.target_batch_id,
+            course_id=announcement.target_course_id,
+            student_ids=announcement.target_student_ids,
         )
 
         try:
@@ -194,10 +270,30 @@ class NotificationService:
             self.db.commit()
             self.db.refresh(announcement)
 
+            email_queued_count = 0
+            try:
+                email_svc = EmailNotificationService(self.db)
+                queued_ids = email_svc.enqueue_notice_emails(
+                    announcement=announcement,
+                    recipients=recipients,
+                    triggered_by_user_id=current_user.id,
+                )
+                if queued_ids:
+                    self.db.commit()
+                    email_svc.trigger_async_dispatch(queued_ids)
+                    email_queued_count = len(queued_ids)
+            except Exception:
+                logger.exception(
+                    "Failed to queue notice emails for announcement %s",
+                    announcement.id,
+                )
+                self.db.rollback()
+
             return {
                 "message": "Announcement published successfully.",
                 "announcement": announcement,
                 "recipients_count": len(recipients),
+                "email_queued_count": email_queued_count,
             }
 
         except Exception:

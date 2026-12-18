@@ -118,6 +118,23 @@ def test_self_study_portals_endpoint_auth_and_config(
         == 403
     )
 
+    # Default configured URLs -> Java Mastery and Data Analysis Mastery ready
+    res_default = client.get(
+        "/api/v1/students/me/self-study-portals",
+        headers={"Authorization": f"Bearer {stu_token}"},
+    )
+    assert res_default.status_code == 200
+    assert res_default.json() == {
+        "java_mastery": {
+            "configured": True,
+            "url": "https://javamastery.knowletive.in/",
+        },
+        "data_analysis_mastery": {
+            "configured": True,
+            "url": "https://data-analyst-portal.knowletive.in/",
+        },
+    }
+
     # Unconfigured URLs -> configured=False, url=None
     monkeypatch.setattr(settings, "JAVA_MASTERY_URL", None)
     monkeypatch.setattr(settings, "DATA_ANALYSIS_MASTERY_URL", "javascript:alert(1)")

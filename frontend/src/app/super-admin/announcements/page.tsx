@@ -3,15 +3,26 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type Audience = "ALL" | "FACULTY" | "STUDENTS" | "BATCH";
+type Audience =
+  | "ALL"
+  | "FACULTY"
+  | "STUDENTS"
+  | "BATCH"
+  | "COURSE"
+  | "SELECTED_STUDENTS";
 type Status = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+type NoticePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
 
 interface Announcement {
   id: string;
   title: string;
   message: string;
   audience: Audience;
+  category?: string | null;
+  priority?: NoticePriority;
   target_batch_id: string | null;
+  target_course_id?: string | null;
+  target_student_ids?: string[];
   status: Status;
   created_at: string;
   updated_at?: string;
@@ -25,6 +36,19 @@ interface Batch {
   is_active?: boolean;
 }
 
+interface CourseOption {
+  id: string;
+  name: string;
+  code?: string | null;
+}
+
+interface StudentOption {
+  id: string;
+  student_code: string;
+  full_name: string;
+  email: string;
+}
+
 interface ListResponse<T> {
   items?: T[];
   total?: number;
@@ -34,7 +58,11 @@ const initialForm = {
   title: "",
   message: "",
   audience: "ALL" as Audience,
+  category: "GENERAL",
+  priority: "NORMAL" as NoticePriority,
   target_batch_id: "",
+  target_course_id: "",
+  target_student_ids: [] as string[],
 };
 
 function getItems<T>(data: unknown): T[] {
@@ -87,6 +115,8 @@ function audienceLabel(audience: Audience) {
     FACULTY: "Faculty",
     STUDENTS: "Students",
     BATCH: "Specific Batch",
+    COURSE: "Specific Course",
+    SELECTED_STUDENTS: "Selected Students",
   };
 
   return labels[audience] || audience;
@@ -113,6 +143,8 @@ const audienceTone: Record<Audience, string> = {
   FACULTY: "bg-violet-50 text-violet-600 ring-violet-100",
   STUDENTS: "bg-emerald-50 text-emerald-600 ring-emerald-100",
   BATCH: "bg-amber-50 text-amber-600 ring-amber-100",
+  COURSE: "bg-cyan-50 text-cyan-600 ring-cyan-100",
+  SELECTED_STUDENTS: "bg-rose-50 text-rose-600 ring-rose-100",
 };
 
 function AudienceIcon({ audience }: { audience: Audience }) {
@@ -140,6 +172,18 @@ function AudienceIcon({ audience }: { audience: Audience }) {
       <>
         <path d="m12 3 9 5-9 5-9-5 9-5Z" />
         <path d="m3 13 9 5 9-5" />
+      </>
+    ),
+    COURSE: (
+      <>
+        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+      </>
+    ),
+    SELECTED_STUDENTS: (
+      <>
+        <circle cx="9" cy="7" r="4" />
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <path d="m16 11 2 2 4-4" />
       </>
     ),
   };
@@ -174,6 +218,9 @@ export default function AnnouncementsPage() {
   const [filter, setFilter] = useState<"ALL" | Status>("ALL");
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [studentSearch, setStudentSearch] = useState("");
   const [form, setForm] = useState(initialForm);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -190,9 +237,13 @@ export default function AnnouncementsPage() {
     setError("");
 
     try {
-      const [announcementData, batchData] = await Promise.all([
+      const [announcementData, batchData, filterOptsData] = await Promise.all([
         request("/api/notifications/announcements"),
         request("/api/admin/batches?page=1&page_size=100"),
+        request("/api/email/notifications/filter-options").catch(() => ({
+          courses: [],
+          students: [],
+        })),
       ]);
 
       setAnnouncements(getItems<Announcement>(announcementData));
@@ -200,6 +251,12 @@ export default function AnnouncementsPage() {
         getItems<Batch>(batchData).filter(
           (batch) => batch.is_active !== false
         )
+      );
+      setCourses(
+        Array.isArray(filterOptsData?.courses) ? filterOptsData.courses : []
+      );
+      setStudents(
+        Array.isArray(filterOptsData?.students) ? filterOptsData.students : []
       );
     } catch (err) {
       setError(
@@ -230,7 +287,11 @@ export default function AnnouncementsPage() {
       title: item.title,
       message: item.message,
       audience: item.audience,
+      category: item.category || "GENERAL",
+      priority: item.priority || "NORMAL",
       target_batch_id: item.target_batch_id || "",
+      target_course_id: item.target_course_id || "",
+      target_student_ids: item.target_student_ids || [],
     });
     setError("");
     setSuccess("");
@@ -255,6 +316,19 @@ export default function AnnouncementsPage() {
       return;
     }
 
+    if (form.audience === "COURSE" && !form.target_course_id) {
+      setError("Please select a course.");
+      return;
+    }
+
+    if (
+      form.audience === "SELECTED_STUDENTS" &&
+      form.target_student_ids.length === 0
+    ) {
+      setError("Please select at least one student.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     setSuccess("");
@@ -264,8 +338,14 @@ export default function AnnouncementsPage() {
         title: form.title.trim(),
         message: form.message.trim(),
         audience: form.audience,
+        category: form.category || "GENERAL",
+        priority: form.priority || "NORMAL",
         target_batch_id:
           form.audience === "BATCH" ? form.target_batch_id : null,
+        target_course_id:
+          form.audience === "COURSE" ? form.target_course_id : null,
+        target_student_ids:
+          form.audience === "SELECTED_STUDENTS" ? form.target_student_ids : [],
       };
 
       await request(
@@ -312,12 +392,17 @@ export default function AnnouncementsPage() {
     setSuccess("");
 
     try {
-      await request(
+      const res = await request(
         `/api/notifications/announcements/${item.id}/publish`,
         { method: "POST" }
       );
 
-      setSuccess("Announcement published and notifications created.");
+      const emailCount = Number(res?.email_queued_count || 0);
+      setSuccess(
+        emailCount > 0
+          ? `Announcement published, notifications created, and ${emailCount} email notifications queued.`
+          : "Announcement published and notifications created."
+      );
       await loadData();
     } catch (err) {
       setError(
@@ -589,6 +674,43 @@ export default function AnnouncementsPage() {
               </label>
 
               <label className="text-sm font-semibold text-slate-700">
+                Category
+                <select
+                  value={form.category}
+                  onChange={(e) =>
+                    setForm({ ...form, category: e.target.value })
+                  }
+                  className={fieldClass}
+                >
+                  <option value="GENERAL">General</option>
+                  <option value="ACADEMIC">Academic</option>
+                  <option value="EXAM">Examination / Assessment</option>
+                  <option value="PLACEMENT">Placement &amp; Drives</option>
+                  <option value="EVENT">Event / Workshop</option>
+                  <option value="URGENT">Urgent Update</option>
+                </select>
+              </label>
+
+              <label className="text-sm font-semibold text-slate-700">
+                Priority
+                <select
+                  value={form.priority}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      priority: e.target.value as NoticePriority,
+                    })
+                  }
+                  className={fieldClass}
+                >
+                  <option value="LOW">Low</option>
+                  <option value="NORMAL">Normal</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </label>
+
+              <label className="text-sm font-semibold text-slate-700">
                 Target Audience *
                 <select
                   value={form.audience}
@@ -597,6 +719,8 @@ export default function AnnouncementsPage() {
                       ...form,
                       audience: e.target.value as Audience,
                       target_batch_id: "",
+                      target_course_id: "",
+                      target_student_ids: [],
                     })
                   }
                   className={fieldClass}
@@ -605,6 +729,8 @@ export default function AnnouncementsPage() {
                   <option value="FACULTY">Faculty</option>
                   <option value="STUDENTS">Students</option>
                   <option value="BATCH">Specific Batch</option>
+                  <option value="COURSE">Specific Course</option>
+                  <option value="SELECTED_STUDENTS">Selected Students</option>
                 </select>
               </label>
 
@@ -638,6 +764,96 @@ export default function AnnouncementsPage() {
                   )}
                 </label>
               )}
+
+              {form.audience === "COURSE" && (
+                <label className="text-sm font-semibold text-slate-700">
+                  Select Course *
+                  <select
+                    required
+                    value={form.target_course_id}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        target_course_id: e.target.value,
+                      })
+                    }
+                    className={fieldClass}
+                  >
+                    <option value="">Select a course</option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}
+                        {course.code ? ` (${course.code})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {form.audience === "SELECTED_STUDENTS" && (
+                <div className="text-sm font-semibold text-slate-700 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Select Students * ({form.target_student_ids.length} selected)
+                    </span>
+                    <input
+                      type="search"
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      placeholder="Filter students by name, code, or email..."
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                    />
+                  </div>
+                  <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2">
+                    {students
+                      .filter((s) => {
+                        if (!studentSearch.trim()) return true;
+                        const q = studentSearch.trim().toLowerCase();
+                        return (
+                          s.full_name.toLowerCase().includes(q) ||
+                          s.student_code.toLowerCase().includes(q) ||
+                          s.email.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((student) => {
+                        const checked = form.target_student_ids.includes(
+                          student.id
+                        );
+                        return (
+                          <label
+                            key={student.id}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = checked
+                                  ? form.target_student_ids.filter(
+                                      (id) => id !== student.id
+                                    )
+                                  : [...form.target_student_ids, student.id];
+                                setForm({
+                                  ...form,
+                                  target_student_ids: next,
+                                });
+                              }}
+                            />
+                            <span className="font-semibold text-slate-900">
+                              {student.full_name}
+                            </span>
+                            <span className="text-slate-400">
+                              ({student.student_code})
+                            </span>
+                            <span className="ml-auto text-slate-500">
+                              {student.email}
+                            </span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -646,7 +862,10 @@ export default function AnnouncementsPage() {
                 disabled={
                   saving ||
                   (form.audience === "BATCH" &&
-                    (!form.target_batch_id || batches.length === 0))
+                    (!form.target_batch_id || batches.length === 0)) ||
+                  (form.audience === "COURSE" && !form.target_course_id) ||
+                  (form.audience === "SELECTED_STUDENTS" &&
+                    form.target_student_ids.length === 0)
                 }
                 className="rounded-xl px-6 py-3 text-sm font-bold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md shadow-blue-600/25 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/30"
               >
@@ -781,11 +1000,21 @@ export default function AnnouncementsPage() {
                       {item.message}
                     </p>
 
-                    <div className="mt-4">
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
                         <span className="text-slate-400">To</span>
                         {audienceLabel(item.audience)}
                       </span>
+                      {item.category && (
+                        <span className="inline-flex rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 ring-1 ring-blue-100">
+                          {item.category}
+                        </span>
+                      )}
+                      {item.priority && item.priority !== "NORMAL" && (
+                        <span className="inline-flex rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                          {item.priority}
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-auto pt-5">

@@ -77,8 +77,14 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
+    # Transactional Email (Brevo) & Security
+    EMAIL_ENCRYPTION_KEY: str | None = None
+    STUDENT_PORTAL_URL: str = "https://sdms.knowletive.in"
+    BREVO_WEBHOOK_SECRET: str | None = None
+    EMAIL_ASYNC_DISPATCH: bool = True
+
     # External Self Study learning portals
-    JAVA_MASTERY_URL: str | None = None
+    JAVA_MASTERY_URL: str | None = "https://javamastery.knowletive.in/"
     DATA_ANALYSIS_MASTERY_URL: str | None = (
         "https://data-analyst-portal.knowletive.in/"
     )

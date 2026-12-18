@@ -76,12 +76,21 @@ const mainNavigation: NavigationItem[] = [
     icon: "activity",
     href: "/super-admin/community",
   },
+  {
+    label: "Email Notifications",
+    icon: "activity",
+    href: "/super-admin/communication/email-notifications",
+  },
 ];
 
 const systemNavigation: NavigationItem[] = [
   { label: "Audit Logs", icon: "audit", soon: true },
   { label: "Backup Management", icon: "backup", soon: true },
-  { label: "System Settings", icon: "settings", soon: true },
+  {
+    label: "Email Settings",
+    icon: "settings",
+    href: "/super-admin/settings/email",
+  },
 ];
 
 function NavIcon({ name, className = "" }: { name: IconName; className?: string }) {
