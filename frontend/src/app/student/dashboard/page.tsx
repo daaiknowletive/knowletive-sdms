@@ -15,6 +15,8 @@ import { DashboardHeaderAvatar } from "@/components/student/LeaderboardSection";
 import { StudentProfileAvatarEditor } from "@/components/student/StudentProfileAvatarEditor";
 import StudentVideoUpdatesSection from "@/components/video-resources/StudentVideoUpdatesSection";
 import StudentLiveClassCard from "@/components/student/StudentLiveClassCard";
+import StudentOnHoldBanner from "@/components/student/StudentOnHoldBanner";
+import PreviousBatchHistorySection from "@/components/student/PreviousBatchHistorySection";
 
 export const instant = false;
 
@@ -517,6 +519,9 @@ export default async function StudentDashboard() {
 
           {/* DASHBOARD BODY */}
           <div className="mx-auto max-w-[1500px] p-4 sm:p-8">
+            {/* ON HOLD BANNER (shown only when student is On Hold) */}
+            <StudentOnHoldBanner />
+
             {/* LIVE CLASS / GOOGLE MEET */}
             <StudentLiveClassCard
               cardClass={CARD}
@@ -636,7 +641,6 @@ export default async function StudentDashboard() {
             {/* LEARNING RESOURCES & VIDEO UPDATES + ACCOUNT */}
             <div className="mt-10 grid gap-5 xl:grid-cols-3">
               <StudentVideoUpdatesSection />
-
               {/* ACCOUNT INFORMATION */}
               <section id="my-profile" className={`${CARD} self-start overflow-hidden`}>
                 <div className="relative bg-gradient-to-br from-[#0e2a6b] to-[#2563eb] px-6 pb-12 pt-6 text-white">
@@ -731,6 +735,9 @@ export default async function StudentDashboard() {
                 </div>
               </section>
             </div>
+
+            {/* PREVIOUS BATCH HISTORY (shown only when student has transferred/archived batches) */}
+            <PreviousBatchHistorySection />
 
             {/* FOOTER */}
             <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-400">

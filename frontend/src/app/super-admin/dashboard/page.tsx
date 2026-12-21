@@ -759,6 +759,11 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/video-resources",
     },
     {
+      label: "Live Class Management",
+      icon: "video",
+      href: "/super-admin/live-class",
+    },
+    {
       label: "PostHub",
       icon: "communication",
       href: "/super-admin/community",
@@ -899,6 +904,14 @@ export default async function SuperAdminDashboard({
       href: "/super-admin/video-resources",
       icon: "video",
       tone: "sky",
+    },
+    {
+      title: "Live Class Management (Google Meet)",
+      description:
+        "Create, edit, activate and manage batch-wise Google Meet live class links for students",
+      href: "/super-admin/live-class",
+      icon: "video",
+      tone: "emerald",
     },
     {
       title: "PostHub",

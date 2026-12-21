@@ -487,26 +487,29 @@ class AttendanceRepository:
             "attendanceScore": attendance_score,
         }
 
-    def get_student_active_enrollment_and_id(
+    def get_student_active_enrollment_info(
         self,
         user_id: UUID,
         as_of: date | None = None,
-    ) -> tuple[UUID | None, UUID | None]:
-        """Resolve (student_id, active_batch_id) for an authenticated student user."""
+    ) -> tuple[UUID | None, UUID | None, date | None]:
+        """Resolve (student_id, active_batch_id, effective_start_date) for a student."""
         target_date = as_of or date.today()
         student_id = (
             self.db.query(Student.id)
             .filter(
                 Student.user_id == user_id,
-                Student.status == "ACTIVE",
+                Student.status.in_(("ACTIVE", "ON_HOLD")),
             )
             .scalar()
         )
         if student_id is None:
-            return None, None
+            return None, None, None
 
-        batch_id = (
-            self.db.query(StudentEnrollment.batch_id)
+        row = (
+            self.db.query(
+                StudentEnrollment.batch_id,
+                StudentEnrollment.start_date,
+            )
             .filter(
                 StudentEnrollment.student_id == student_id,
                 StudentEnrollment.status == "ACTIVE",
@@ -523,8 +526,20 @@ class AttendanceRepository:
                 StudentEnrollment.enrollment_date.desc(),
                 StudentEnrollment.created_at.desc(),
             )
-            .limit(1)
-            .scalar()
+            .first()
+        )
+        if row is None:
+            return student_id, None, None
+        return student_id, row[0], row[1]
+
+    def get_student_active_enrollment_and_id(
+        self,
+        user_id: UUID,
+        as_of: date | None = None,
+    ) -> tuple[UUID | None, UUID | None]:
+        """Resolve (student_id, active_batch_id) for an authenticated student user."""
+        student_id, batch_id, _ = self.get_student_active_enrollment_info(
+            user_id, as_of=as_of
         )
         return student_id, batch_id
 
@@ -536,26 +551,51 @@ class AttendanceRepository:
         """
         Calculate submission-based attendance metrics for a student's active batch.
         Only submitted sheets on or before `as_of` (default CURRENT_DATE) are counted.
+        When the active enrollment specifies a `start_date` (e.g. fresh batch transfer),
+        only sessions on or after that date are included.
         """
         target_date = as_of or date.today()
-        student_id, batch_id = self.get_student_active_enrollment_and_id(
+        student_id, batch_id, start_date = self.get_student_active_enrollment_info(
             user_id, as_of=target_date
         )
         if student_id is None or batch_id is None:
             return self._compute_attendance_metrics(0, 0)
 
+        session_filters = [
+            AttendanceSession.batch_id == batch_id,
+            AttendanceSession.is_submitted.is_(True),
+            AttendanceSession.attendance_date <= target_date,
+        ]
+        if start_date is not None:
+            session_filters.append(AttendanceSession.attendance_date >= start_date)
+
         total_lectures = (
             self.db.query(func.count(func.distinct(AttendanceSession.id)))
-            .filter(
-                AttendanceSession.batch_id == batch_id,
-                AttendanceSession.is_submitted.is_(True),
-                AttendanceSession.attendance_date <= target_date,
-            )
+            .filter(*session_filters)
             .scalar()
             or 0
         )
 
         if total_lectures == 0:
+            return self._compute_attendance_metrics(0, 0)
+
+        on_hold_count = (
+            self.db.query(func.count(AttendanceRecord.id))
+            .join(
+                AttendanceSession,
+                AttendanceRecord.session_id == AttendanceSession.id,
+            )
+            .filter(
+                *session_filters,
+                AttendanceRecord.student_id == student_id,
+                AttendanceRecord.status == "ON_HOLD",
+            )
+            .scalar()
+            or 0
+        )
+
+        effective_total = max(0, total_lectures - on_hold_count)
+        if effective_total == 0:
             return self._compute_attendance_metrics(0, 0)
 
         absent_count = (
@@ -565,9 +605,7 @@ class AttendanceRepository:
                 AttendanceRecord.session_id == AttendanceSession.id,
             )
             .filter(
-                AttendanceSession.batch_id == batch_id,
-                AttendanceSession.is_submitted.is_(True),
-                AttendanceSession.attendance_date <= target_date,
+                *session_filters,
                 AttendanceRecord.student_id == student_id,
                 AttendanceRecord.status == "ABSENT",
             )
@@ -575,7 +613,7 @@ class AttendanceRepository:
             or 0
         )
 
-        return self._compute_attendance_metrics(total_lectures, absent_count)
+        return self._compute_attendance_metrics(effective_total, absent_count)
 
     def get_batch_attendance_summaries(
         self,
@@ -626,9 +664,29 @@ class AttendanceRepository:
             .all()
         )
         absent_by_student = {sid: count for sid, count in absent_rows}
+        on_hold_rows = (
+            self.db.query(
+                AttendanceRecord.student_id,
+                func.count(AttendanceRecord.id),
+            )
+            .join(
+                AttendanceSession,
+                AttendanceRecord.session_id == AttendanceSession.id,
+            )
+            .filter(
+                *session_filters,
+                AttendanceRecord.student_id.in_(student_ids),
+                AttendanceRecord.status == "ON_HOLD",
+            )
+            .group_by(AttendanceRecord.student_id)
+            .all()
+        )
+        on_hold_by_student = {sid: count for sid, count in on_hold_rows}
+
         return {
             sid: self._compute_attendance_metrics(
-                total_lectures, absent_by_student.get(sid, 0)
+                max(0, total_lectures - on_hold_by_student.get(sid, 0)),
+                absent_by_student.get(sid, 0),
             )
             for sid in student_ids
         }

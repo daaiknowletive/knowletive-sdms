@@ -23,6 +23,13 @@ class LiveClassMeeting(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
+    batch_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("batches.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
     title = Column(String(200), nullable=True)
     description = Column(Text, nullable=True)
     meeting_url = Column(Text, nullable=False)
@@ -55,11 +62,18 @@ class LiveClassMeeting(Base):
         onupdate=func.now(),
     )
 
+    batch = relationship("Batch", foreign_keys=[batch_id], lazy="joined")
     creator = relationship("User", foreign_keys=[created_by], lazy="joined")
 
     __table_args__ = (
         Index(
             "ix_live_class_meetings_active_updated",
+            "is_active",
+            "updated_at",
+        ),
+        Index(
+            "ix_live_class_meetings_batch_active_updated",
+            "batch_id",
             "is_active",
             "updated_at",
         ),

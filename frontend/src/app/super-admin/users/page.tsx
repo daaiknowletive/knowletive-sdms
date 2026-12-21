@@ -3,6 +3,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  StudentHoldManagementSection,
+  StudentHoldModal,
+  type StudentHoldRecord,
+  type StudentHoldStatusEntry,
+} from "@/components/super-admin/StudentHoldControls";
 
 type Role = {
   id: string;
@@ -93,6 +99,10 @@ export default function UserManagementPage() {
     password: "",
   });
   const [selectedRole, setSelectedRole] = useState("");
+  const [statusMap, setStatusMap] = useState<Record<string, StudentHoldStatusEntry>>({});
+  const [holds, setHolds] = useState<StudentHoldRecord[]>([]);
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "ON_HOLD" | "INACTIVE">("ALL");
+  const [holdModalUserId, setHoldModalUserId] = useState<string | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
@@ -110,6 +120,25 @@ export default function UserManagementPage() {
 
     const roleList: Role[] = Array.isArray(data) ? data : data.items || [];
     setRoles(roleList);
+  }, []);
+
+  const loadHoldData = useCallback(async () => {
+    try {
+      const [mapRes, listRes] = await Promise.all([
+        fetch("/api/student-holds/admin/users-status-map", { cache: "no-store" }),
+        fetch("/api/student-holds/admin/list", { cache: "no-store" }),
+      ]);
+      if (mapRes.ok) {
+        const mapData = await mapRes.json();
+        setStatusMap(mapData || {});
+      }
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        setHolds(Array.isArray(listData) ? listData : []);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
   }, []);
 
   const loadUsers = useCallback(async () => {
@@ -152,7 +181,8 @@ export default function UserManagementPage() {
     loadRoles().catch((err) => {
       setError(err instanceof Error ? err.message : "Unable to load roles.");
     });
-  }, [loadRoles]);
+    void loadHoldData();
+  }, [loadRoles, loadHoldData]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -524,7 +554,7 @@ export default function UserManagementPage() {
             </button>
           </div>
 
-          <div className="border-b border-slate-200 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
             <input
               type="search"
               value={search}
@@ -535,6 +565,34 @@ export default function UserManagementPage() {
               placeholder="Search by name or email..."
               className={`${inputClass} mt-0 sm:max-w-md`}
             />
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ["ALL", "All Users"],
+                  ["ACTIVE", "Active"],
+                  ["ON_HOLD", "On Hold"],
+                  ["INACTIVE", "Inactive"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStatusFilter(key)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    statusFilter === key
+                      ? key === "ON_HOLD"
+                        ? "bg-amber-500 text-white shadow-sm"
+                        : key === "INACTIVE"
+                          ? "bg-red-600 text-white shadow-sm"
+                          : "bg-blue-600 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -563,7 +621,24 @@ export default function UserManagementPage() {
                     </td>
                   </tr>
                 ) : (
-                  users.map((user) => (
+                  users
+                    .filter((user) => {
+                      const holdInfo = statusMap[user.id];
+                      const isOnHold =
+                        user.role === "STUDENT" && Boolean(holdInfo?.is_on_hold);
+                      if (statusFilter === "ON_HOLD") return isOnHold;
+                      if (statusFilter === "ACTIVE") {
+                        return user.is_active && !isOnHold;
+                      }
+                      if (statusFilter === "INACTIVE") return !user.is_active;
+                      return true;
+                    })
+                    .map((user) => {
+                    const holdInfo = statusMap[user.id];
+                    const isOnHold =
+                      user.role === "STUDENT" && Boolean(holdInfo?.is_on_hold);
+
+                    return (
                     <tr key={user.id} className="hover:bg-slate-50">
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-900">
@@ -583,12 +658,18 @@ export default function UserManagementPage() {
                       <td className="px-5 py-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                            user.is_active
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-red-50 text-red-700"
+                            !user.is_active
+                              ? "bg-red-50 text-red-700"
+                              : isOnHold
+                                ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                                : "bg-emerald-50 text-emerald-700"
                           }`}
                         >
-                          {user.is_active ? "Active" : "Inactive"}
+                          {!user.is_active
+                            ? "Inactive"
+                            : isOnHold
+                              ? "On Hold"
+                              : "Active"}
                         </span>
                       </td>
 
@@ -624,6 +705,20 @@ export default function UserManagementPage() {
                             </button>
                           )}
 
+                          {user.role === "STUDENT" && (
+                            <button
+                              type="button"
+                              onClick={() => setHoldModalUserId(user.id)}
+                              className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${
+                                isOnHold
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "border-amber-200 text-amber-700 hover:bg-amber-50"
+                              }`}
+                            >
+                              {isOnHold ? "Manage Hold" : "On Hold"}
+                            </button>
+                          )}
+
                           <button
                             onClick={() => toggleStatus(user)}
                             className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${
@@ -637,7 +732,8 @@ export default function UserManagementPage() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
@@ -1051,6 +1147,28 @@ export default function UserManagementPage() {
             </div>
           </section>
         </div>
+      )}
+
+      {/* ON HOLD MANAGEMENT & HISTORY SECTION */}
+      <div className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+        <StudentHoldManagementSection
+          holds={holds}
+          onManage={(uid) => setHoldModalUserId(uid)}
+        />
+      </div>
+
+      {/* ON HOLD CONFIRMATION & RESOLUTION MODAL */}
+      {holdModalUserId && (
+        <StudentHoldModal
+          userId={holdModalUserId}
+          onClose={() => setHoldModalUserId(null)}
+          onChanged={(msg) => {
+            setHoldModalUserId(null);
+            showMessage(msg);
+            void loadUsers();
+            void loadHoldData();
+          }}
+        />
       )}
     </main>
   );

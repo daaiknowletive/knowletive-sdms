@@ -117,6 +117,7 @@ from app.models.email_notification import (
     EmailNotificationEvent,
 )
 from app.models.live_class import LiveClassMeeting
+from app.models.student_hold import StudentHold, StudentHoldHistory
 
 from app.models.spoken_english import (
     SpokenEnglishLesson,
@@ -229,6 +230,8 @@ __all__ = [
     "EmailNotificationLog",
     "EmailNotificationEvent",
     "LiveClassMeeting",
+    "StudentHold",
+    "StudentHoldHistory",
 
     "SpokenEnglishLesson",
     "SpokenEnglishMaterial",

@@ -16,6 +16,7 @@ from app.schemas.attendance import (
     AttendanceUpdate,
 )
 import logging
+from app.models.student_hold import StudentHold
 from app.services.email_notification_service import EmailNotificationService
 from app.services.leaderboard_service import invalidate_leaderboard_cache
 
@@ -34,6 +35,40 @@ class AttendanceService:
 
     def _get_role(self, current_user) -> str:
         return current_user.role.code.upper()
+
+    def _sync_on_hold_records(self, session: AttendanceSession) -> None:
+        """Auto-record ON_HOLD status for students on hold for this batch and date."""
+        active_holds = (
+            self.db.query(StudentHold)
+            .filter(
+                StudentHold.previous_batch_id == session.batch_id,
+                StudentHold.status == "ON_HOLD",
+                StudentHold.hold_start_date <= session.attendance_date,
+            )
+            .all()
+        )
+        if not active_holds:
+            return
+        existing_map = self.repository.get_records_map(
+            session.id,
+            [h.student_id for h in active_holds],
+        )
+        for hold in active_holds:
+            existing = existing_map.get(hold.student_id)
+            if existing:
+                existing.status = "ON_HOLD"
+                existing.late_minutes = None
+                existing.remarks = existing.remarks or "Student on hold"
+            else:
+                self.repository.create_record(
+                    AttendanceRecord(
+                        session_id=session.id,
+                        student_id=hold.student_id,
+                        status="ON_HOLD",
+                        late_minutes=None,
+                        remarks="Student on hold",
+                    )
+                )
 
     def _dispatch_submission_email_alerts(
         self,
@@ -269,7 +304,20 @@ class AttendanceService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "One or more students are not actively enrolled "
-                    "in this batch."
+                    "in this batch (or are currently On Hold)."
+                ),
+            )
+
+        manual_on_hold = [
+            record.student_id
+            for record in records
+            if record.status.value == "ON_HOLD"
+        ]
+        if manual_on_hold:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "ON_HOLD attendance status is managed automatically by Admin hold controls."
                 ),
             )
 
@@ -362,6 +410,7 @@ class AttendanceService:
                                 remarks=record_data.remarks,
                             )
                         )
+                self._sync_on_hold_records(existing_session)
                 self.db.commit()
                 self.db.refresh(existing_session)
                 invalidate_leaderboard_cache()
@@ -414,6 +463,7 @@ class AttendanceService:
             ]
 
             self.repository.create_records(attendance_records)
+            self._sync_on_hold_records(session)
 
             self.db.commit()
             self.db.refresh(session)
@@ -656,6 +706,7 @@ class AttendanceService:
 
                     self.repository.create_record(new_record)
 
+            self._sync_on_hold_records(session)
             self.db.commit()
             self.db.refresh(session)
             invalidate_leaderboard_cache()

@@ -67,6 +67,11 @@ const mainNavigation: NavigationItem[] = [
     icon: "video",
     href: "/super-admin/video-resources",
   },
+  {
+    label: "Live Class Management",
+    icon: "video",
+    href: "/super-admin/live-class",
+  },
   { label: "Scoring & Activities", icon: "scoring", href: "/super-admin/scoring"  },
   { label: "Student Leaderboard", icon: "leaderboard", href: "/super-admin/leaderboard" },
   { label: "Reports & Analytics", icon: "reports", soon: true },

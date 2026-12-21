@@ -256,8 +256,18 @@ export default async function AssignedStudentsPage({
                       </td>
 
                       <td className="px-5 py-4">
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                          {student.status}
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                            student.status === "ON_HOLD"
+                              ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                              : student.status === "ACTIVE"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-700"
+                          }`}
+                        >
+                          {student.status === "ON_HOLD"
+                            ? "On Hold"
+                            : student.status}
                         </span>
                       </td>
                     </tr>

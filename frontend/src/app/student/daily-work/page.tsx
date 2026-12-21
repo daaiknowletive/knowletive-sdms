@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import StudentOnHoldBanner from "@/components/student/StudentOnHoldBanner";
 
 interface AssignmentAttachment {
   id: string;
@@ -1393,6 +1394,7 @@ export default function StudentDailyWorkPage() {
             </div>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+              <StudentOnHoldBanner />
               {!selectedAssignment ? (
                 <div className="flex h-full min-h-[220px] items-center justify-center rounded-xl border border-dashed border-emerald-200 bg-white/75 p-6 text-center">
                   <div>

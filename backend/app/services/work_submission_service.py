@@ -87,7 +87,7 @@ class WorkSubmissionService:
             )
         )
 
-        if not student or student.status.upper() != "ACTIVE":
+        if not student or student.status.upper() not in ("ACTIVE", "ON_HOLD"):
             raise PermissionError(
                 "Active student profile not found."
             )
@@ -915,6 +915,10 @@ class WorkSubmissionService:
             )
 
         student = self._get_student(current_user)
+        if getattr(student, "status", "ACTIVE") == "ON_HOLD":
+            raise PermissionError(
+                "Your internship is currently On Hold. New daily work submissions are paused while your previous submissions remain available in read-only mode."
+            )
 
         # Lock assignment while calculating the next attempt number.
         assignment = self.repository.get_assignment_for_update(

@@ -36,7 +36,14 @@ def validate_google_meet_url(raw_url: str) -> str:
     return cleaned
 
 
+class LiveClassBatchOption(BaseModel):
+    id: UUID
+    name: str
+    code: str | None = None
+
+
 class LiveClassCreate(BaseModel):
+    batch_id: UUID
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     meeting_url: str = Field(..., min_length=1, max_length=500)
@@ -58,6 +65,7 @@ class LiveClassCreate(BaseModel):
 
 
 class LiveClassUpdate(BaseModel):
+    batch_id: UUID | None = None
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     meeting_url: str | None = Field(default=None, min_length=1, max_length=500)
@@ -88,6 +96,9 @@ class LiveClassRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    batch_id: UUID | None = None
+    batch_name: str | None = None
+    batch_code: str | None = None
     title: str | None = None
     description: str | None = None
     meeting_url: str
@@ -100,5 +111,5 @@ class LiveClassRead(BaseModel):
 
 
 class LiveClassManageResponse(BaseModel):
-    current: LiveClassRead | None = None
     items: list[LiveClassRead]
+    batches: list[LiveClassBatchOption] = []

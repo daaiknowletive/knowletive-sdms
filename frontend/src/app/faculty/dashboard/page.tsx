@@ -405,15 +405,6 @@ export default async function FacultyDashboard() {
           label: "MANAGE VIDEO RESOURCES",
         },
         {
-          title: "Live Class Management",
-          description:
-            "Publish, update or disable your Google Meet live class link displayed on the Student Portal.",
-          href: "/faculty/live-class",
-          icon: "video",
-          tone: "emerald",
-          label: "MANAGE LIVE CLASS",
-        },
-        {
           title: "Spoken English",
           description:
             "Create English lessons, share vocabulary and assignments, and support students in improving their communication skills.",
@@ -475,7 +466,6 @@ export default async function FacultyDashboard() {
     { label: "Daily Work Submissions", href: "/faculty/daily-work", icon: "clipboard" },
     { label: "Study Materials", href: "/faculty/study-materials", icon: "book" },
     { label: "Video Resources", href: "/faculty/video-resources", icon: "video" },
-    { label: "Live Class Management", href: "/faculty/live-class", icon: "video" },
     { label: "Post Hub", href: "/faculty/community", icon: "community" },
     { label: "Spoken English", href: "/faculty/spoken-english", icon: "mic" },
     { label: "Attendance Management", href: "/faculty/attendance", icon: "attendance" },

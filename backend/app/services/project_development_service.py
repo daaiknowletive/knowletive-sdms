@@ -835,6 +835,33 @@ class ProjectDevelopmentService:
 
         if role == "STUDENT":
             student = self._get_student(current_user)
+            today = self._now_date()
+            active_batch_ids = list(
+                self.db.scalars(
+                    select(StudentEnrollment.batch_id).where(
+                        StudentEnrollment.student_id == student.id,
+                        StudentEnrollment.status == "ACTIVE",
+                        or_(
+                            StudentEnrollment.start_date.is_(None),
+                            StudentEnrollment.start_date <= today,
+                        ),
+                        or_(
+                            StudentEnrollment.end_date.is_(None),
+                            StudentEnrollment.end_date >= today,
+                        ),
+                    )
+                ).all()
+            )
+            if not active_batch_ids:
+                return {
+                    "items": [],
+                    "pagination": {
+                        "page": page,
+                        "page_size": page_size,
+                        "total": 0,
+                        "total_pages": 0,
+                    },
+                }
 
             member_filter = ProjectMember.student_id == student.id
 
@@ -846,6 +873,7 @@ class ProjectDevelopmentService:
                 .where(
                     member_filter,
                     ProjectMember.left_at.is_(None),
+                    Project.batch_id.in_(active_batch_ids),
                 )
             )
 
@@ -857,6 +885,7 @@ class ProjectDevelopmentService:
                 .where(
                     member_filter,
                     ProjectMember.left_at.is_(None),
+                    Project.batch_id.in_(active_batch_ids),
                 )
             )
 

@@ -1105,6 +1105,34 @@ class ScoringService:
                 "Active student profile not found."
             )
 
+        today = date.today()
+        active_batch_ids = list(
+            self.db.scalars(
+                select(StudentEnrollment.batch_id).where(
+                    StudentEnrollment.student_id == student.id,
+                    StudentEnrollment.status == "ACTIVE",
+                    or_(
+                        StudentEnrollment.start_date.is_(None),
+                        StudentEnrollment.start_date <= today,
+                    ),
+                    or_(
+                        StudentEnrollment.end_date.is_(None),
+                        StudentEnrollment.end_date >= today,
+                    ),
+                )
+            ).all()
+        )
+        if not active_batch_ids:
+            return {
+                "items": [],
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total": 0,
+                    "total_pages": 0,
+                },
+            }
+
         skip = (page - 1) * page_size
 
         scores = self.repository.get_scores(
@@ -1112,11 +1140,13 @@ class ScoringService:
             status=StudentScoreStatus.PUBLISHED.value,
             skip=skip,
             limit=page_size,
+            allowed_batch_ids=active_batch_ids,
         )
 
         total = self.repository.count_scores(
             student_id=student.id,
             status=StudentScoreStatus.PUBLISHED.value,
+            allowed_batch_ids=active_batch_ids,
         )
 
         return {

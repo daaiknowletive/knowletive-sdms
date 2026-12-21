@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import Link from "next/link";
 import { UserAvatar } from "@/components/common/UserAvatar";
 
-type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
+type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY" | "ON_HOLD";
 
 type Batch = {
   id: string;
@@ -120,11 +120,12 @@ const INPUT_CLASS =
 
 const HISTORY_PAGE_SIZE = 10;
 
-const COLORS = {
+const COLORS: Record<AttendanceStatus, string> = {
   PRESENT: "#10b981",
   LATE: "#f59e0b",
   HALF_DAY: "#818cf8",
   ABSENT: "#f43f5e",
+  ON_HOLD: "#f97316",
 };
 
 const SEGMENTS: {
@@ -610,6 +611,17 @@ export default function AttendanceManagementPage() {
   const [historyError, setHistoryError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [facultyNameByUserId, setFacultyNameByUserId] = useState<Record<string, string>>({});
+  const [onHoldStudents, setOnHoldStudents] = useState<
+    {
+      hold_id: string;
+      student_id: string;
+      student_name: string;
+      student_code: string;
+      hold_start_date: string;
+      expected_return_date: string | null;
+      hold_type: string;
+    }[]
+  >([]);
 
   // --------------------------------------------------
   // INITIALIZE DATE AFTER COMPONENT MOUNTS
@@ -744,6 +756,7 @@ export default function AttendanceManagementPage() {
       const [
         studentResponse,
         sessionResponse,
+        onHoldResponse,
       ] = await Promise.all([
         fetch(
           `/api/admin/attendance/batches/${batchId}/students?${params.toString()}`,
@@ -762,10 +775,25 @@ export default function AttendanceManagementPage() {
             cache: "no-store",
           }
         ),
+
+        fetch(
+          `/api/student-holds/faculty/on-hold-students?batch_id=${encodeURIComponent(
+            batchId
+          )}`,
+          {
+            cache: "no-store",
+          }
+        ).catch(() => null),
       ]);
 
       const studentData = await studentResponse.json();
       const sessionData = await sessionResponse.json();
+      if (onHoldResponse && onHoldResponse.ok) {
+        const holdList = await onHoldResponse.json().catch(() => []);
+        setOnHoldStudents(Array.isArray(holdList) ? holdList : []);
+      } else {
+        setOnHoldStudents([]);
+      }
 
       if (!studentResponse.ok) {
         throw new Error(
@@ -1021,6 +1049,7 @@ export default function AttendanceManagementPage() {
       ABSENT: "bg-rose-50 text-rose-700 ring-rose-200",
       LATE: "bg-amber-50 text-amber-700 ring-amber-200",
       HALF_DAY: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+      ON_HOLD: "bg-orange-50 text-orange-800 ring-orange-200",
     };
 
     return (
@@ -1793,6 +1822,33 @@ export default function AttendanceManagementPage() {
               </div>
 
               {/* live summary */}
+              {onHoldStudents.length > 0 && (
+                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-amber-950">
+                      On Hold Students ({onHoldStudents.length}) — Excluded from Daily Attendance Marking
+                    </span>
+                    <span className="text-[11px] text-amber-800">
+                      On Hold days are not counted as Present or Absent
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {onHoldStudents.map((st) => (
+                      <span
+                        key={st.hold_id}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                        {st.student_name} ({st.student_code})
+                        {st.expected_return_date
+                          ? ` • Est. Return ${shortDate(st.expected_return_date)}`
+                          : ""}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 {[
                   { label: "Total students", value: totalStudents, tone: "text-slate-900", dot: "#2a6fb0" },

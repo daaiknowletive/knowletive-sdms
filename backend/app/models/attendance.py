@@ -25,6 +25,7 @@ class AttendanceStatus(StrEnum):
     ABSENT = "ABSENT"
     LATE = "LATE"
     HALF_DAY = "HALF_DAY"
+    ON_HOLD = "ON_HOLD"
 
 
 class AttendanceSession(Base):
@@ -125,7 +126,7 @@ class AttendanceRecord(Base):
             name="ck_attendance_late_minutes_nonnegative",
         ),
         CheckConstraint(
-            "status IN ('PRESENT', 'ABSENT', 'LATE', 'HALF_DAY')",
+            "status IN ('PRESENT', 'ABSENT', 'LATE', 'HALF_DAY', 'ON_HOLD')",
             name="ck_attendance_status_valid",
         ),
     )
