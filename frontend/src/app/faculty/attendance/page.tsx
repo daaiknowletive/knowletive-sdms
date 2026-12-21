@@ -813,7 +813,7 @@ export default function AttendanceManagementPage() {
             student.full_name || student.student_code,
           profile_photo_url: student.profile_photo_url ?? null,
           profile_pic_url: student.profile_pic_url ?? student.profile_photo_url ?? null,
-          status: record?.status || "PRESENT",
+          status: record?.status || "ABSENT",
           late_minutes:
             record?.late_minutes != null
               ? String(record.late_minutes)
