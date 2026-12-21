@@ -116,6 +116,7 @@ from app.models.email_notification import (
     EmailNotificationLog,
     EmailNotificationEvent,
 )
+from app.models.live_class import LiveClassMeeting
 
 from app.models.spoken_english import (
     SpokenEnglishLesson,
@@ -227,6 +228,7 @@ __all__ = [
     "EmailConfiguration",
     "EmailNotificationLog",
     "EmailNotificationEvent",
+    "LiveClassMeeting",
 
     "SpokenEnglishLesson",
     "SpokenEnglishMaterial",

@@ -29,6 +29,7 @@ from app.api.v1.spoken_english import router as spoken_english_router
 from app.api.v1.leaderboard import router as leaderboard_router
 from app.api.v1.video_resources import router as video_resources_router
 from app.api.v1.email_notifications import router as email_notifications_router
+from app.api.v1.live_classes import router as live_classes_router
 
 # Community Feed
 from app.api.v1.community import router as community_router
@@ -60,6 +61,7 @@ api_router.include_router(spoken_english_router)
 api_router.include_router(leaderboard_router)
 api_router.include_router(video_resources_router)
 api_router.include_router(email_notifications_router)
+api_router.include_router(live_classes_router)
 
 # Community Feed
 api_router.include_router(community_router)

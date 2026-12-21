@@ -139,12 +139,12 @@ export function AssignmentProgressHeroMiniCard({
   const { progress } = useAssignmentProgressContext();
 
   return (
-    <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm">
+    <div className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 backdrop-blur-sm">
       <div className="truncate text-[10px] font-semibold text-blue-100/80">
         Assignment Submission Progress
       </div>
       <div
-        className={`${brandFontClass} mt-1 truncate text-lg font-bold tracking-[-0.03em]`}
+        className={`${brandFontClass} mt-0.5 truncate text-base font-bold tracking-[-0.03em]`}
       >
         {progress.submittedAssignments} / {progress.totalAssignments}
       </div>
@@ -185,7 +185,7 @@ export function AssignmentProgressKpiCard({
   return (
     <article
       style={{ animationDelay: "140ms" }}
-      className={`${cardClass} k-rise group relative overflow-hidden p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(30,64,140,0.35)] sm:col-span-2 xl:col-span-1`}
+      className={`${cardClass} k-rise group relative flex items-center justify-between gap-3 overflow-hidden px-4 py-2.5 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-18px_rgba(30,64,140,0.32)] sm:col-span-2 xl:col-span-1`}
     >
       <div
         aria-hidden="true"
@@ -194,50 +194,48 @@ export function AssignmentProgressKpiCard({
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-gradient-to-br from-[#10B981] to-emerald-600 opacity-10 blur-2xl transition-opacity duration-300 group-hover:opacity-25"
+        className="pointer-events-none absolute -right-6 -top-6 h-16 w-16 rounded-full bg-gradient-to-br from-[#10B981] to-emerald-600 opacity-10 blur-xl transition-opacity duration-300 group-hover:opacity-25"
       />
 
-      <ClipboardCheckIcon className="pointer-events-none absolute -bottom-6 -right-4 h-28 w-28 -rotate-12 text-slate-900 opacity-[0.035] transition duration-500 group-hover:rotate-0 group-hover:opacity-[0.07]" />
-
-      <div className="relative flex items-center justify-between gap-3">
-        <div className="text-[13px] font-semibold text-slate-500">
-          Assignment Submission Progress
+      <div className="relative min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <span className="truncate text-[11px] font-semibold text-slate-500">
+            Assignment Submission Progress
+          </span>
+          <span
+            className={`${brandFontClass} text-lg font-bold tracking-[-0.04em] text-slate-900`}
+          >
+            {loading ? "—" : `${progress.submittedAssignments} / ${progress.totalAssignments}`}
+          </span>
         </div>
 
-        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#10B981] ring-1 ring-emerald-100 transition group-hover:scale-110">
-          <ClipboardCheckIcon />
-        </div>
-      </div>
-
-      <div
-        className={`${brandFontClass} mt-5 break-words text-2xl font-bold tracking-[-0.04em] text-slate-900`}
-      >
-        {loading ? "—" : `${progress.submittedAssignments} / ${progress.totalAssignments}`}
-      </div>
-
-      <div className="mt-3 flex items-center gap-2.5">
-        <div
-          className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"
-          role="progressbar"
-          aria-valuenow={Math.round(clampedPercent)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Assignment submission completion"
-        >
+        <div className="mt-1 flex items-center gap-2">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-emerald-500 transition-all duration-500"
-            style={{ width: `${clampedPercent}%` }}
-          />
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"
+            role="progressbar"
+            aria-valuenow={Math.round(clampedPercent)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Assignment submission completion"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-emerald-500 transition-all duration-500"
+              style={{ width: `${clampedPercent}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-[11px] font-bold tabular-nums text-emerald-700">
+            {pctLabel}
+          </span>
+          <span className="hidden shrink-0 text-[10px] text-slate-400 sm:inline">
+            {error
+              ? "Last synced"
+              : `${progress.submittedAssignments} Submitted | ${progress.pendingAssignments} Pending`}
+          </span>
         </div>
-        <span className="text-xs font-bold tabular-nums text-emerald-700">
-          {pctLabel}
-        </span>
       </div>
 
-      <div className="mt-2 text-xs text-slate-400">
-        {error
-          ? "Showing last synced progress"
-          : `${progress.submittedAssignments} Submitted | ${progress.pendingAssignments} Pending`}
+      <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-[#10B981] ring-1 ring-emerald-100 transition group-hover:scale-105">
+        <ClipboardCheckIcon className="h-4 w-4" />
       </div>
     </article>
   );

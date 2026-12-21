@@ -8,13 +8,13 @@ import {
   StudentSidebar,
 } from "@/components/student/StudentSidebar";
 import {
-  AssignmentProgressHeroMiniCard,
   AssignmentProgressKpiCard,
   AssignmentProgressProvider,
 } from "@/components/student/AssignmentProgressKpi";
 import { DashboardHeaderAvatar } from "@/components/student/LeaderboardSection";
 import { StudentProfileAvatarEditor } from "@/components/student/StudentProfileAvatarEditor";
 import StudentVideoUpdatesSection from "@/components/video-resources/StudentVideoUpdatesSection";
+import StudentLiveClassCard from "@/components/student/StudentLiveClassCard";
 
 export const instant = false;
 
@@ -454,6 +454,32 @@ export default async function StudentDashboard() {
               </div>
 
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                <Link
+                  href="/student/leaderboard"
+                  aria-label="Leaderboard"
+                  title="Leaderboard"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-amber-200/80 bg-amber-50 px-3 text-xs font-semibold text-amber-700 transition hover:border-amber-300 hover:bg-amber-100 sm:px-3.5 sm:text-sm"
+                >
+                  <svg
+                    className="h-4 w-4 shrink-0 text-amber-600"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.9}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                    <path d="M4 22h16" />
+                    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                  </svg>
+                  <span className="hidden sm:inline">Leaderboard</span>
+                </Link>
+
                 <NotificationBell href="/student/notifications" />
 
                 <div className="hidden text-right sm:block">
@@ -491,192 +517,81 @@ export default async function StudentDashboard() {
 
           {/* DASHBOARD BODY */}
           <div className="mx-auto max-w-[1500px] p-4 sm:p-8">
+            {/* LIVE CLASS / GOOGLE MEET */}
+            <StudentLiveClassCard
+              cardClass={CARD}
+              brandFontClass={BRAND_FONT}
+            />
+
             {/* WELCOME BANNER */}
-            <section className="k-rise relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e2a6b] via-[#1d4ed8] to-[#2f86f0] p-6 text-white shadow-[0_30px_60px_-30px_rgba(29,78,216,0.7)] sm:p-9">
+            <section className="k-rise relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e2a6b] via-[#1d4ed8] to-[#2f86f0] px-5 py-4 text-white shadow-[0_30px_60px_-30px_rgba(29,78,216,0.7)] sm:px-7 sm:py-5">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full border border-white/15 shadow-[0_0_0_40px_rgba(255,255,255,0.04),0_0_0_90px_rgba(255,255,255,0.03)]"
+                className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full border border-white/15 shadow-[0_0_0_40px_rgba(255,255,255,0.04),0_0_0_90px_rgba(255,255,255,0.03)]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-300/20 blur-3xl"
+                className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-sky-300/20 blur-3xl"
               />
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 opacity-[0.14] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(to_right,transparent,black_65%)]"
               />
 
-              <div className="relative flex flex-wrap items-center justify-between gap-8">
+              <div className="relative flex flex-wrap items-center justify-between gap-6">
                 <div className="max-w-2xl">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10.5px] font-bold tracking-[0.18em] text-sky-100">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-sky-100">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]" />
                     STUDENT LEARNING WORKSPACE
                   </span>
 
                   <h2
-                    className={`${BRAND_FONT} mt-4 text-2xl font-bold tracking-[-0.045em] sm:text-4xl`}
+                    className={`${BRAND_FONT} mt-2.5 text-xl font-bold tracking-[-0.045em] sm:text-3xl`}
                   >
                     Welcome back, {firstName}!
                   </h2>
 
-                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-blue-100/90">
+                  <p className="mt-1.5 max-w-xl text-[13px] leading-snug text-blue-100/90">
                     Manage your daily learning activities, track your progress,
                     submit your work and stay connected with your faculty
                     throughout your learning journey.
                   </p>
 
-                  <div className="mt-7 flex flex-wrap gap-3">
+                  <div className="mt-4 flex flex-wrap gap-2.5">
                     <Link
                       href="/student/tracker"
-                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-lg shadow-blue-950/20 transition hover:-translate-y-0.5 hover:shadow-xl"
+                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-blue-700 shadow-lg shadow-blue-950/20 transition hover:-translate-y-0.5 hover:shadow-xl sm:text-sm"
                     >
                       Open Daily Tracker
                       <Icon name="arrow" className="h-4 w-4" />
                     </Link>
                     <Link
                       href="/student/study-materials"
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/20"
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/20 sm:text-sm"
                     >
                       Study Materials
                     </Link>
                   </div>
-
-                  <div className="mt-7 grid max-w-xl grid-cols-3 gap-3">
-                    {metrics.map((m) => (
-                      <div
-                        key={m.title}
-                        className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm"
-                      >
-                        <div className="truncate text-[10px] font-semibold text-blue-100/80">
-                          {m.title}
-                        </div>
-                        <div
-                          className={`${BRAND_FONT} mt-1 truncate text-lg font-bold tracking-[-0.03em]`}
-                        >
-                          {m.value}
-                        </div>
-                      </div>
-                    ))}
-                    <AssignmentProgressHeroMiniCard brandFontClass={BRAND_FONT} />
-                  </div>
                 </div>
 
-                {/* LEARNING PLAN ILLUSTRATION */}
-                <div className="relative hidden w-[22rem] shrink-0 lg:block">
-                  {/* depth layers */}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-6 -bottom-3 top-6 rotate-3 rounded-3xl border border-white/15 bg-white/[0.07]"
+                {/* HERO ILLUSTRATION */}
+                <div className="relative hidden w-[21rem] shrink-0 lg:block xl:w-[23rem]">
+                  <img
+                    src="/images/student-hero-illustration.jpg"
+                    alt="Student learning workspace illustration"
+                    className="aspect-video w-full rounded-2xl object-cover shadow-2xl shadow-blue-950/35 ring-1 ring-white/25"
                   />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-3 -bottom-1.5 top-3 -rotate-2 rounded-3xl border border-white/20 bg-white/10"
-                  />
-
-                  {/* floating student icons */}
-                  <div
-                    aria-hidden="true"
-                    style={{ ["--r" as string]: "10deg" }}
-                    className="k-float absolute -right-5 -top-9 z-10 grid h-16 w-16 place-items-center rounded-2xl border border-white/30 bg-gradient-to-br from-amber-300 to-orange-400 text-white shadow-xl shadow-orange-900/30"
-                  >
-                    <Icon name="cap" className="h-8 w-8" />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    style={{ ["--r" as string]: "-8deg", animationDelay: "1.4s" }}
-                    className="k-float absolute -bottom-7 -left-7 z-10 grid h-14 w-14 place-items-center rounded-2xl border border-white/30 bg-gradient-to-br from-emerald-300 to-teal-500 text-white shadow-xl shadow-emerald-900/30"
-                  >
-                    <Icon name="target" className="h-7 w-7" />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    style={{ ["--r" as string]: "6deg", animationDelay: "2.6s" }}
-                    className="k-float absolute -right-8 bottom-10 z-10 grid h-11 w-11 place-items-center rounded-full border border-white/30 bg-gradient-to-br from-pink-300 to-fuchsia-500 text-white shadow-xl shadow-fuchsia-900/30"
-                  >
-                    <Icon name="sparkles" className="h-5 w-5" />
-                  </div>
-
-                  {/* plan card */}
-                  <div className="relative rounded-3xl border border-white/30 bg-gradient-to-br from-white/30 to-white/10 p-4 shadow-2xl backdrop-blur-md">
-                    <div className="flex items-center gap-3 px-1 pb-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/25 ring-1 ring-white/30">
-                        <Icon name="book" className="h-5 w-5" />
-                      </span>
-                      <div>
-                        <div
-                          className={`${BRAND_FONT} text-sm font-bold tracking-[-0.02em]`}
-                        >
-                          Today&apos;s learning plan
-                        </div>
-                        <div className="text-[11px] text-blue-100/80">
-                          Pick up where you left off
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      {[
-                        {
-                          title: "Daily Learning Tracker",
-                          hint: "Log your hours & tasks",
-                          href: "/student/tracker",
-                          icon: "clock" as IconName,
-                          grad: "from-sky-300 to-blue-500",
-                        },
-                        {
-                          title: "Study Materials",
-                          hint: "Notes & resources",
-                          href: "/student/study-materials",
-                          icon: "book" as IconName,
-                          grad: "from-violet-300 to-indigo-500",
-                        },
-                        {
-                          title: "Daily Work Submissions",
-                          hint: "Submit your assignments",
-                          href: "/student/daily-work",
-                          icon: "clipboard" as IconName,
-                          grad: "from-emerald-300 to-teal-500",
-                        },
-                      ].map((item) => (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          className="group flex items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/10 transition hover:bg-white/20 hover:ring-white/25"
-                        >
-                          <span
-                            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md ${item.grad}`}
-                          >
-                            <Icon name={item.icon} className="h-[18px] w-[18px]" />
-                          </span>
-
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-semibold">
-                              {item.title}
-                            </span>
-                            <span className="block truncate text-[11px] text-blue-100/75">
-                              {item.hint}
-                            </span>
-                          </span>
-
-                          <Icon
-                            name="arrow"
-                            className="h-4 w-4 shrink-0 -translate-x-1 opacity-50 transition group-hover:translate-x-0 group-hover:opacity-100"
-                          />
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
                 </div>
               </div>
             </section>
 
             {/* STATISTICS */}
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
               {metrics.map((metric, i) => (
                 <article
                   key={metric.title}
                   style={{ animationDelay: `${i * 70}ms` }}
-                  className={`${CARD} k-rise group relative overflow-hidden p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(30,64,140,0.35)]`}
+                  className={`${CARD} k-rise group relative flex items-center justify-between gap-3 overflow-hidden px-4 py-2.5 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-18px_rgba(30,64,140,0.32)]`}
                 >
                   <div
                     aria-hidden="true"
@@ -685,34 +600,30 @@ export default async function StudentDashboard() {
 
                   <div
                     aria-hidden="true"
-                    className={`pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-gradient-to-br opacity-10 blur-2xl transition-opacity duration-300 group-hover:opacity-25 ${TONES[metric.tone].bar}`}
+                    className={`pointer-events-none absolute -right-6 -top-6 h-16 w-16 rounded-full bg-gradient-to-br opacity-10 blur-xl transition-opacity duration-300 group-hover:opacity-25 ${TONES[metric.tone].bar}`}
                   />
 
-                  <Icon
-                    name={metric.icon}
-                    className="pointer-events-none absolute -bottom-6 -right-4 h-28 w-28 -rotate-12 text-slate-900 opacity-[0.035] transition duration-500 group-hover:rotate-0 group-hover:opacity-[0.07]"
-                  />
-
-                  <div className="relative flex items-center justify-between gap-3">
-                    <div className="text-[13px] font-semibold text-slate-500">
-                      {metric.title}
+                  <div className="relative min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {metric.title}
+                      </span>
+                      <span
+                        className={`${BRAND_FONT} text-lg font-bold tracking-[-0.04em] text-slate-900`}
+                      >
+                        {metric.value}
+                      </span>
                     </div>
 
-                    <div
-                      className={`grid h-11 w-11 place-items-center rounded-xl ring-1 transition group-hover:scale-110 ${TONES[metric.tone].chip}`}
-                    >
-                      <Icon name={metric.icon} />
+                    <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                      {metric.description}
                     </div>
                   </div>
 
                   <div
-                    className={`${BRAND_FONT} mt-5 break-words text-2xl font-bold tracking-[-0.04em] text-slate-900`}
+                    className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 transition group-hover:scale-105 ${TONES[metric.tone].chip}`}
                   >
-                    {metric.value}
-                  </div>
-
-                  <div className="mt-2 text-xs text-slate-400">
-                    {metric.description}
+                    <Icon name={metric.icon} className="h-4 w-4" />
                   </div>
                 </article>
               ))}
@@ -720,49 +631,6 @@ export default async function StudentDashboard() {
                 cardClass={CARD}
                 brandFontClass={BRAND_FONT}
               />
-            </div>
-
-            {/* STUDENT LEADERBOARD LINK */}
-            <div className="mt-6">
-              <Link
-                href="/student/leaderboard"
-                className={`${CARD} group flex items-center justify-between gap-4 px-6 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-[0_4px_12px_rgba(15,28,51,0.06),0_16px_36px_-14px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
-              >
-                <div className="flex min-w-0 items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70 transition-colors group-hover:bg-amber-100/80">
-                    <svg
-                      className="h-5 w-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                      <path d="M4 22h16" />
-                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-                      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                    </svg>
-                  </div>
-                  <div className="min-w-0">
-                    <h2
-                      className={`${BRAND_FONT} text-base font-bold tracking-tight text-slate-900 sm:text-lg`}
-                    >
-                      Leaderboard
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                      View live batch rankings, top performers, and overall standings
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 transition-all duration-200 group-hover:translate-x-0.5 group-hover:bg-blue-600 group-hover:text-white">
-                  <Icon name="arrow" className="h-5 w-5" />
-                </span>
-              </Link>
             </div>
 
             {/* LEARNING RESOURCES & VIDEO UPDATES + ACCOUNT */}
