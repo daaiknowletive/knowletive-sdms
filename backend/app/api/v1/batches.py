@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.core.permissions import PermissionCode
-from app.core.dependencies import require_permissions
+from app.core.roles import RoleCode
+from app.core.dependencies import require_permissions, require_roles
 from app.schemas.batch import (
     BatchCreate,
     BatchUpdate,
@@ -64,6 +65,27 @@ def get_batch(
     return BatchService(db).get_batch(batch_id)
 
 
+# GET: Complete batch details & assigned students (SUPER_ADMIN only)
+@router.get("/{batch_id}/details")
+def get_batch_details(
+    batch_id: UUID,
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(RoleCode.SUPER_ADMIN.value)
+    ),
+):
+    _ = current_user
+    return BatchService(db).get_batch_details(
+        batch_id=batch_id,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+
+
 # POST: Create a batch
 @router.post(
     "",
@@ -80,7 +102,7 @@ def create_batch(
     return BatchService(db).create_batch(payload)
 
 
-# PATCH: Update a batch
+# PATCH: Update a batch (SUPER_ADMIN only)
 @router.patch(
     "/{batch_id}",
     response_model=BatchRead,
@@ -90,10 +112,24 @@ def update_batch(
     payload: BatchUpdate,
     db: Session = Depends(get_db),
     current_user=Depends(
-        require_permissions(PermissionCode.BATCHES_MANAGE)
+        require_roles(RoleCode.SUPER_ADMIN.value)
     ),
 ):
     return BatchService(db).update_batch(
         batch_id,
         payload,
     )
+
+
+# DELETE: Safely delete a batch (SUPER_ADMIN only)
+@router.delete(
+    "/{batch_id}",
+)
+def delete_batch(
+    batch_id: UUID,
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(RoleCode.SUPER_ADMIN.value)
+    ),
+):
+    return BatchService(db).delete_batch(batch_id)

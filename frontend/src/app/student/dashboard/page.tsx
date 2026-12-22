@@ -16,6 +16,7 @@ import { StudentProfileAvatarEditor } from "@/components/student/StudentProfileA
 import StudentVideoUpdatesSection from "@/components/video-resources/StudentVideoUpdatesSection";
 import StudentLiveClassCard from "@/components/student/StudentLiveClassCard";
 import StudentOnHoldBanner from "@/components/student/StudentOnHoldBanner";
+import StudentMyBatchCard from "@/components/student/StudentMyBatchCard";
 import PreviousBatchHistorySection from "@/components/student/PreviousBatchHistorySection";
 
 export const instant = false;
@@ -637,6 +638,9 @@ export default async function StudentDashboard() {
                 brandFontClass={BRAND_FONT}
               />
             </div>
+
+            {/* MY BATCH */}
+            <StudentMyBatchCard />
 
             {/* LEARNING RESOURCES & VIDEO UPDATES + ACCOUNT */}
             <div className="mt-10 grid gap-5 xl:grid-cols-3">

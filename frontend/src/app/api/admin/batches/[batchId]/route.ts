@@ -147,3 +147,40 @@ export async function PATCH(
     );
   }
 }
+
+// DELETE: Safely delete a specific batch (SUPER_ADMIN only)
+export async function DELETE(
+  _request: NextRequest,
+  context: RouteContext
+) {
+  const auth = await authorizeSuperAdmin();
+
+  if (auth.error) return auth.error;
+
+  try {
+    const { batchId } = await context.params;
+
+    const response = await fetch(
+      `${BACKEND_URL}/batches/${encodeURIComponent(batchId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    return NextResponse.json(data, {
+      status: response.status,
+    });
+  } catch {
+    return NextResponse.json(
+      { detail: "Unable to delete batch." },
+      { status: 503 }
+    );
+  }
+}

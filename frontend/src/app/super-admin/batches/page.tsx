@@ -117,6 +117,39 @@ export default function BatchManagementPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // Toast notification state
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  // Edit modal state
+  const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
+  const [editForm, setEditForm] = useState(initialForm);
+  const [loadingEdit, setLoadingEdit] = useState(false);
+  const [updatingBatch, setUpdatingBatch] = useState(false);
+
+  // Delete confirmation state
+  const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const showToast = useCallback(
+    (type: "success" | "error", message: string) => {
+      setToast({ type, message });
+      if (type === "success") {
+        setSuccess(message);
+        setError("");
+      } else {
+        setError(message);
+        setSuccess("");
+      }
+      window.setTimeout(() => {
+        setToast((prev) => (prev?.message === message ? null : prev));
+      }, 4500);
+    },
+    []
+  );
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -181,6 +214,110 @@ export default function BatchManagementPage() {
       setError(err instanceof Error ? err.message : "Unable to create batch.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function openEditModal(batch: Batch) {
+    setError("");
+    setSuccess("");
+    setEditingBatch(batch);
+    setEditForm({
+      name: batch.name || "",
+      code: batch.code || "",
+      course_id: batch.course_id || "",
+      academic_year_id: batch.academic_year_id || "",
+      start_date: batch.start_date || "",
+      end_date: batch.end_date || "",
+      is_active: batch.is_active,
+    });
+    setLoadingEdit(true);
+    try {
+      const fresh = (await request(`/api/admin/batches/${batch.id}`)) as Batch;
+      setEditingBatch(fresh);
+      setEditForm({
+        name: fresh.name || "",
+        code: fresh.code || "",
+        course_id: fresh.course_id || "",
+        academic_year_id: fresh.academic_year_id || "",
+        start_date: fresh.start_date || "",
+        end_date: fresh.end_date || "",
+        is_active: Boolean(fresh.is_active),
+      });
+    } catch {
+      // Keep row snapshot if refresh fails transiently.
+    } finally {
+      setLoadingEdit(false);
+    }
+  }
+
+  async function saveBatchEdits(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingBatch || updatingBatch) return;
+    setUpdatingBatch(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      if (
+        editForm.start_date &&
+        editForm.end_date &&
+        editForm.end_date < editForm.start_date
+      ) {
+        throw new Error("End date must not be before start date.");
+      }
+
+      await request(`/api/admin/batches/${editingBatch.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          code: editForm.code.trim() || null,
+          course_id: editForm.course_id || undefined,
+          academic_year_id: editForm.academic_year_id || undefined,
+          start_date: editForm.start_date || null,
+          end_date: editForm.end_date || null,
+          is_active: editForm.is_active,
+        }),
+      });
+
+      setEditingBatch(null);
+      showToast("success", "Batch updated successfully.");
+      await loadData();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Unable to update batch."
+      );
+    } finally {
+      setUpdatingBatch(false);
+    }
+  }
+
+  async function confirmDeleteBatch() {
+    if (!deletingBatch || isDeleting) return;
+    setIsDeleting(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const res = await request(`/api/admin/batches/${deletingBatch.id}`, {
+        method: "DELETE",
+      });
+      setDeletingBatch(null);
+      showToast(
+        "success",
+        typeof res?.detail === "string"
+          ? res.detail
+          : "Batch deleted successfully."
+      );
+      await loadData();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to delete batch.";
+      setDeletingBatch(null);
+      showToast("error", msg);
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -510,6 +647,7 @@ export default function BatchManagementPage() {
                   <th className="px-5 py-4">Start Date</th>
                   <th className="px-5 py-4">End Date</th>
                   <th className="px-5 py-4">Status</th>
+                  <th className="px-5 py-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -519,17 +657,21 @@ export default function BatchManagementPage() {
                     className="transition hover:bg-blue-50/40"
                   >
                     <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100">
+                      <Link
+                        href={`/super-admin/batches/${batch.id}`}
+                        className="group/link flex items-center gap-3"
+                        title="View batch details & assigned students"
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 transition group-hover/link:bg-blue-600 group-hover/link:text-white">
                           <StatIcon>
                             <path d="m12 3 9 5-9 5-9-5 9-5Z" />
                             <path d="m3 13 9 5 9-5" />
                           </StatIcon>
                         </span>
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 underline-offset-2 transition group-hover/link:text-blue-600 group-hover/link:underline">
                           {batch.name}
                         </span>
-                      </div>
+                      </Link>
                     </td>
                     <td className="px-5 py-4">
                       <span className="inline-flex rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700 ring-1 ring-blue-100">
@@ -562,6 +704,54 @@ export default function BatchManagementPage() {
                         {batch.is_active ? "Active" : "Inactive"}
                       </span>
                     </td>
+                    <td className="px-5 py-4 text-right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void openEditModal(batch)}
+                          title="Edit Batch"
+                          aria-label={`Edit ${batch.name}`}
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                        >
+                          <svg
+                            className="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingBatch(batch)}
+                          title="Delete Batch"
+                          aria-label={`Delete ${batch.name}`}
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <svg
+                            className="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -589,6 +779,256 @@ export default function BatchManagementPage() {
           </div>
         </div>
       </div>
+
+      {/* TOAST NOTIFICATION */}
+      {toast && (
+        <div
+          role="status"
+          className={`k-fade fixed bottom-5 right-5 z-[60] max-w-md rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${
+            toast.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-xs opacity-60 hover:opacity-100"
+              aria-label="Dismiss notification"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT BATCH MODAL */}
+      {editingBatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-batch-title"
+        >
+          <form
+            onSubmit={saveBatchEdits}
+            className={`${CARD} k-fade max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6 sm:p-7`}
+          >
+            <div className="mb-5 flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h2
+                  id="edit-batch-title"
+                  className="text-lg font-bold tracking-tight text-slate-900"
+                >
+                  Edit Batch
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Update details for <span className="font-semibold text-slate-700">{editingBatch.name}</span>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBatch(null)}
+                disabled={updatingBatch}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+
+            {loadingEdit ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                Loading batch details...
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-semibold text-slate-700">
+                    Batch Name *
+                    <input
+                      required
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.name}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, name: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label className="text-sm font-semibold text-slate-700">
+                    Batch Code
+                    <input
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.code}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, code: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label className="text-sm font-semibold text-slate-700">
+                    Course *
+                    <select
+                      required
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.course_id}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, course_id: e.target.value })
+                      }
+                    >
+                      <option value="">Select Course</option>
+                      {courses.map((course) => (
+                        <option key={course.id} value={course.id}>
+                          {course.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="text-sm font-semibold text-slate-700">
+                    Academic Year *
+                    <select
+                      required
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.academic_year_id}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          academic_year_id: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">Select Academic Year</option>
+                      {years.map((year) => (
+                        <option key={year.id} value={year.id}>
+                          {year.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="text-sm font-semibold text-slate-700">
+                    Start Date
+                    <input
+                      type="date"
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.start_date}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, start_date: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label className="text-sm font-semibold text-slate-700">
+                    End Date
+                    <input
+                      type="date"
+                      className={fieldClass + " mt-1.5"}
+                      value={editForm.end_date}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, end_date: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-sm font-semibold text-slate-800 transition hover:border-blue-200 hover:bg-blue-50/40">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-blue-600"
+                    checked={editForm.is_active}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, is_active: e.target.checked })
+                    }
+                  />
+                  Active Batch
+                </label>
+
+                <div className="mt-6 flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEditingBatch(null)}
+                    disabled={updatingBatch}
+                    className={BTN_SECONDARY}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={updatingBatch}
+                    className={BTN_PRIMARY}
+                  >
+                    {updatingBatch ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </>
+            )}
+          </form>
+        </div>
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {deletingBatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-batch-title"
+        >
+          <div className={`${CARD} k-fade w-full max-w-md p-6`}>
+            <div className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-600 ring-1 ring-red-100">
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                </svg>
+              </div>
+              <div>
+                <h2
+                  id="delete-batch-title"
+                  className="text-base font-bold text-slate-900"
+                >
+                  Delete Batch: {deletingBatch.name}
+                </h2>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Are you sure you want to delete this batch? This action may affect associated academic records.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDeletingBatch(null)}
+                disabled={isDeleting}
+                className={BTN_SECONDARY}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeleteBatch()}
+                disabled={isDeleting}
+                className={`${BTN} bg-red-600 text-white shadow-md shadow-red-600/20 hover:bg-red-700`}
+              >
+                {isDeleting ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

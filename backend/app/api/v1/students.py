@@ -1,4 +1,5 @@
 
+from datetime import date
 from uuid import UUID
 import math
 
@@ -8,11 +9,13 @@ from fastapi import (
     File,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings, validate_external_portal_url
@@ -24,6 +27,14 @@ from app.core.permissions import PermissionCode
 from app.core.roles import RoleCode
 from app.db.session import get_db
 from app.models.identity import User
+from app.models.live_class import LiveClassMeeting
+from app.models.organization import AcademicYear, Batch, Course
+from app.models.people import (
+    Faculty,
+    FacultyBatchAssignment,
+    Student,
+    StudentEnrollment,
+)
 from app.repositories.attendance_repository import AttendanceRepository
 from app.schemas.students import (
     AvailableStudentUsersResponse,
@@ -100,6 +111,155 @@ def get_my_student_profile(
     )
     payload = StudentRead.model_validate(student)
     return payload.model_copy(update=summary)
+
+
+@router.get("/me/batches")
+def get_my_assigned_batches(
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return assigned active batch details, faculty, and live class info for the logged-in student."""
+    response.headers["Cache-Control"] = "no-store"
+    if not current_user.role or current_user.role.code.upper() != RoleCode.STUDENT.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only students can access their assigned batch details.",
+        )
+
+    student = db.query(Student).filter(Student.user_id == current_user.id).first()
+    if student is None:
+        return {"items": []}
+
+    today = date.today()
+    enrollments = (
+        db.query(StudentEnrollment, Batch, Course, AcademicYear)
+        .join(Batch, Batch.id == StudentEnrollment.batch_id)
+        .outerjoin(Course, Course.id == Batch.course_id)
+        .outerjoin(AcademicYear, AcademicYear.id == Batch.academic_year_id)
+        .filter(
+            StudentEnrollment.student_id == student.id,
+            StudentEnrollment.status == "ACTIVE",
+            Batch.is_active.is_(True),
+            or_(
+                StudentEnrollment.start_date.is_(None),
+                StudentEnrollment.start_date <= today,
+            ),
+            or_(
+                StudentEnrollment.end_date.is_(None),
+                StudentEnrollment.end_date >= today,
+            ),
+        )
+        .order_by(
+            StudentEnrollment.enrollment_date.desc(),
+            Batch.name.asc(),
+        )
+        .all()
+    )
+
+    items = []
+    seen_batch_ids: set[UUID] = set()
+    for enr, batch, course, academic_year in enrollments:
+        if batch.id in seen_batch_ids:
+            continue
+        seen_batch_ids.add(batch.id)
+
+        if batch.start_date and batch.start_date > today:
+            computed_status = "Upcoming"
+        elif batch.end_date and batch.end_date < today:
+            computed_status = "Completed"
+        else:
+            computed_status = "Active"
+
+        duration_days = (
+            (batch.end_date - batch.start_date).days + 1
+            if batch.start_date and batch.end_date and batch.end_date >= batch.start_date
+            else None
+        )
+
+        # Aggregate count ONLY — never expose other students' private details.
+        total_students = (
+            db.query(func.count(func.distinct(StudentEnrollment.student_id)))
+            .join(Student, Student.id == StudentEnrollment.student_id)
+            .filter(
+                StudentEnrollment.batch_id == batch.id,
+                StudentEnrollment.status == "ACTIVE",
+                Student.status.in_(("ACTIVE", "ON_HOLD")),
+            )
+            .scalar()
+            or 0
+        )
+
+        # Assigned active faculty for this batch
+        faculty_rows = (
+            db.query(Faculty, User)
+            .join(
+                FacultyBatchAssignment,
+                FacultyBatchAssignment.faculty_id == Faculty.id,
+            )
+            .join(User, User.id == Faculty.user_id)
+            .filter(
+                FacultyBatchAssignment.batch_id == batch.id,
+                FacultyBatchAssignment.is_active.is_(True),
+            )
+            .order_by(User.full_name.asc())
+            .all()
+        )
+        assigned_faculty = [
+            {
+                "full_name": usr.full_name,
+                "email": usr.email,
+                "employee_code": fac.employee_code,
+                "course_name": course.name if course else None,
+            }
+            for fac, usr in faculty_rows
+        ]
+
+        # Active live class Google Meet link for this specific batch
+        meeting = (
+            db.query(LiveClassMeeting)
+            .filter(
+                LiveClassMeeting.batch_id == batch.id,
+                LiveClassMeeting.is_active.is_(True),
+            )
+            .order_by(LiveClassMeeting.updated_at.desc())
+            .first()
+        )
+
+        items.append(
+            {
+                "batch_id": str(batch.id),
+                "batch_name": batch.name,
+                "batch_code": batch.code,
+                "course_name": course.name if course else None,
+                "course_duration_months": course.duration_months if course else None,
+                "academic_year_name": academic_year.name if academic_year else None,
+                "start_date": batch.start_date.isoformat() if batch.start_date else None,
+                "end_date": batch.end_date.isoformat() if batch.end_date else None,
+                "duration_days": duration_days,
+                "status": computed_status,
+                "total_students": int(total_students),
+                "enrollment_date": (
+                    enr.enrollment_date.isoformat() if enr.enrollment_date else None
+                ),
+                "assigned_faculty": assigned_faculty,
+                "live_class": (
+                    {
+                        "title": meeting.title,
+                        "meeting_url": meeting.meeting_url,
+                        "scheduled_at": (
+                            meeting.scheduled_at.isoformat()
+                            if meeting.scheduled_at
+                            else None
+                        ),
+                    }
+                    if meeting
+                    else None
+                ),
+            }
+        )
+
+    return {"items": items}
 
 
 @router.post(
